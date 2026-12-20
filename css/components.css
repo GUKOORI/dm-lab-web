@@ -773,3 +773,41 @@
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-md);
 }
+
+/* Mobile Narrow Viewport Refinements (360px - 600px) */
+@media (max-width: 600px) {
+  .segmented {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .segmented .btn {
+    flex: 1 1 auto;
+    padding: 0.34rem 0.52rem;
+    font-size: 0.79rem;
+  }
+
+  .field-label {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .select,
+  .input {
+    max-width: 100%;
+  }
+
+  .matrix-cell {
+    width: 34px;
+    height: 34px;
+    font-size: 0.85rem;
+  }
+
+  .exam-options {
+    grid-template-columns: 1fr;
+  }
+
+  .print-sheet.is-preview {
+    padding: 14px 12px;
+  }
+}
