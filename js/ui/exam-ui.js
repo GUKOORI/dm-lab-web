@@ -1,24 +1,43 @@
 /**
- * @fileoverview Module 5 UI Controller: Self-Study Discrete Math (02324) Mock Exam Engine
- * Supports online timed exam, auto-grading, chapter accuracy bar chart, wrong-notes
- * Markdown download (wrong_notes_web.md), and A4 print preview/printing.
+ * @fileoverview Module 5 UI Controller: Self-Study Discrete Math (02324) Mock Exam Engine,
+ * Local Wrong-Question Book & Focused Practice Mode, and A4 Print Mode.
+ * Supports Choice (单选), Judge (判断), and Fill-in-Blank/Calculation (填空计算) questions.
  */
 
-import { buildWrongNotesMarkdown, generateExamPaper, gradeExam } from '../exam/exam-engine.js';
+import {
+  CHAPTERS,
+  buildWrongNotesMarkdown,
+  checkSingleAnswer,
+  generateExamPaper,
+  gradeExam,
+} from '../exam/exam-engine.js';
+import {
+  clearWrongBook,
+  exportWrongBookMarkdown,
+  loadWrongBook,
+  recordWrongItems,
+  removeWrongItem,
+} from '../exam/wrong-book.js';
 import { downloadTextFile, escapeHtml, renderChapterBarChart, showToast } from './common.js';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 
 export function initExamModule() {
   const sizeSelect = document.getElementById('exam-preset-size');
+  const chapterFilterSelect = document.getElementById('exam-chapter-filter');
+  const typeFilterSelect = document.getElementById('exam-type-filter');
   const btnGenerate = document.getElementById('exam-btn-generate');
+
   const btnModeOnline = document.getElementById('exam-mode-online');
+  const btnModeWrongBook = document.getElementById('exam-mode-wrongbook');
   const btnModePrint = document.getElementById('exam-mode-print');
+  const wbCountSpan = document.getElementById('exam-wb-count');
   const printAnsWrap = document.getElementById('exam-print-ans-wrap');
   const printWithAnsCheckbox = document.getElementById('exam-print-with-answers');
   const btnDoPrint = document.getElementById('exam-btn-do-print');
 
   const onlineView = document.getElementById('exam-online-view');
+  const wrongBookView = document.getElementById('exam-wrong-book-view');
   const printSheet = document.getElementById('exam-print-sheet');
 
   const paperCodeBadge = document.getElementById('exam-paper-code');
@@ -38,10 +57,24 @@ export function initExamModule() {
   let userAnswers = {};
   let submitted = false;
   let lastGrade = null;
-  let viewMode = 'online'; // 'online' | 'print'
+  let viewMode = 'online'; // 'online' | 'wrongbook' | 'print'
+
+  // Wrong book state
+  let wbFilterChapter = 'all';
+  let wbDrillMode = false;
+  let wbDrillIndex = 0;
+  let wbDrillItems = [];
+  let wbDrillPick = null;
+  let wbDrillChecked = null; // null | { isCorrect, userDisplay, rightDisplay }
 
   let remainingSeconds = 0;
   let timerHandle = null;
+
+  function refreshWrongBookBadge() {
+    const items = loadWrongBook();
+    if (wbCountSpan) wbCountSpan.textContent = String(items.length);
+    return items;
+  }
 
   function formatTime(sec) {
     const s = Math.max(0, sec);
@@ -81,9 +114,17 @@ export function initExamModule() {
     }, 1000);
   }
 
+  function isQuestionAnswered(q) {
+    const val = userAnswers[q.number];
+    if (q.questionType === 'fill') {
+      return typeof val === 'string' && val.trim().length > 0;
+    }
+    return val !== undefined && val !== null;
+  }
+
   function updateProgress() {
     if (!currentPaper) return;
-    const answeredCount = Object.keys(userAnswers).length;
+    const answeredCount = currentPaper.questions.filter(isQuestionAnswered).length;
     progressBadge.textContent = `已答 ${answeredCount} / ${currentPaper.totalQuestions}`;
   }
 
@@ -95,7 +136,7 @@ export function initExamModule() {
         if (submitted && lastGrade) {
           const item = lastGrade.items[q.number - 1];
           cls.push(item.isCorrect ? 'is-correct' : 'is-wrong');
-        } else if (userAnswers[q.number] !== undefined) {
+        } else if (isQuestionAnswered(q)) {
           cls.push('is-answered');
         }
         return `<button type="button" class="${cls.join(' ')}" data-jump-q="${q.number}">${q.number}</button>`;
@@ -111,8 +152,60 @@ export function initExamModule() {
     });
   }
 
+  /**
+   * Render interactive body (choice / judge / fill) for an online exam question.
+   */
+  function renderQuestionInteractiveBody(q, picked, isLocked, gradedItem) {
+    const qType = q.questionType || 'choice';
+
+    if (qType === 'fill') {
+      const val = typeof picked === 'string' ? picked : '';
+      const cls = ['fill-input'];
+      if (gradedItem) cls.push(gradedItem.isCorrect ? 'is-right' : 'is-wrong');
+      const feedback = gradedItem
+        ? gradedItem.isCorrect
+          ? `<span class="fill-answer-feedback" style="color:var(--status-success)">✓ 回答正确</span>`
+          : `<span class="fill-answer-feedback" style="color:var(--status-danger)">✕ 正确答案：${escapeHtml(q.correctText)}</span>`
+        : '';
+      return `
+        <div class="fill-answer-box">
+          <input type="text" class="${cls.join(' ')}" data-fill-q="${q.number}" value="${escapeHtml(val)}" placeholder="${escapeHtml(q.placeholder || '请输入答案')}" autocomplete="off" ${isLocked ? 'disabled' : ''}>
+          ${feedback}
+        </div>
+      `;
+    }
+
+    const isJudge = qType === 'judge';
+    const optsHtml = (q.options || [])
+      .map((opt, idx) => {
+        const optCls = ['exam-option'];
+        if (isLocked) {
+          optCls.push('is-locked');
+          if (idx === q.answerIndex) optCls.push('is-right');
+          else if (picked === idx) optCls.push('is-wrong-pick');
+        } else if (picked === idx) {
+          optCls.push('is-selected');
+        }
+        const keyPrefix = isJudge ? '' : `<span class="exam-opt-key">${LETTERS[idx]}.</span>`;
+        return `
+          <button type="button" class="${optCls.join(' ')}" data-q="${q.number}" data-opt="${idx}" ${isLocked ? 'disabled' : ''}>
+            ${keyPrefix}
+            <span>${escapeHtml(opt)}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    return `<div class="exam-options ${isJudge ? 'is-judge' : ''}">${optsHtml}</div>`;
+  }
+
   function renderQuestions() {
     if (!currentPaper) return;
+    if (currentPaper.questions.length === 0) {
+      questionsHost.innerHTML = `<div class="wb-empty-state">当前筛选条件下暂无匹配题目，请切换「章节」或「题型」后重新生成试卷。</div>`;
+      return;
+    }
+
     questionsHost.innerHTML = currentPaper.questions
       .map((q) => {
         const picked = userAnswers[q.number];
@@ -120,43 +213,35 @@ export function initExamModule() {
         const cardCls = ['exam-question-card'];
         if (gradedItem) cardCls.push(gradedItem.isCorrect ? 'is-correct' : 'is-wrong');
 
-        const optsHtml = q.options
-          .map((opt, idx) => {
-            const optCls = ['exam-option'];
-            if (submitted) {
-              optCls.push('is-locked');
-              if (idx === q.answerIndex) optCls.push('is-right');
-              else if (picked === idx) optCls.push('is-wrong-pick');
-            } else if (picked === idx) {
-              optCls.push('is-selected');
-            }
-            return `
-              <button type="button" class="${optCls.join(' ')}" data-q="${q.number}" data-opt="${idx}" ${submitted ? 'disabled' : ''}>
-                <span class="exam-opt-key">${LETTERS[idx]}.</span>
-                <span>${escapeHtml(opt)}</span>
-              </button>
-            `;
-          })
-          .join('');
+        const typeBadgeCls =
+          q.questionType === 'fill'
+            ? 'badge-warning'
+            : q.questionType === 'judge'
+            ? 'badge-info'
+            : 'badge-accent';
 
         const statusPill = gradedItem
           ? gradedItem.isCorrect
             ? '<span class="badge badge-success">回答正确 ✓</span>'
-            : `<span class="badge badge-danger">回答错误 · 正确答案 ${LETTERS[q.answerIndex]}</span>`
-          : `<span class="badge">${escapeHtml(q.chapterName)}</span>`;
+            : `<span class="badge badge-danger">答错 · 答案：${escapeHtml(gradedItem.rightDisplay)}</span>`
+          : '';
 
         const expHtml = submitted
-          ? `<div class="exam-explanation"><strong>严谨解析：</strong>\n${escapeHtml(q.explanation)}</div>`
+          ? `<div class="exam-explanation"><strong>分步解析：</strong>\n${escapeHtml(q.explanation)}</div>`
           : '';
 
         return `
           <article class="${cardCls.join(' ')}" id="exam-q-card-${q.number}">
             <div class="exam-q-meta">
-              <span class="badge badge-accent">第 ${q.number} 题 · ${escapeHtml(q.chapterName)}</span>
+              <div class="exam-q-tags">
+                <span class="badge ${typeBadgeCls}">第 ${q.number} 题 · ${escapeHtml(q.typeLabel || '单选题')}</span>
+                <span class="badge">${escapeHtml(q.chapterName)}</span>
+                <span class="knowledge-tag">考点：${escapeHtml(q.knowledgeTag || q.chapterName)}</span>
+              </div>
               ${statusPill}
             </div>
             <p class="exam-q-stem">${escapeHtml(q.stem)}</p>
-            <div class="exam-options">${optsHtml}</div>
+            ${renderQuestionInteractiveBody(q, picked, submitted, gradedItem)}
             ${expHtml}
           </article>
         `;
@@ -171,13 +256,21 @@ export function initExamModule() {
           userAnswers[qNum] = optIdx;
           updateProgress();
           renderNavStrip();
-          // Update active option styling locally without full scroll jump
           const card = document.getElementById(`exam-q-card-${qNum}`);
           if (card) {
             card.querySelectorAll('.exam-option').forEach((b) => {
               b.classList.toggle('is-selected', Number(b.getAttribute('data-opt')) === optIdx);
             });
           }
+        });
+      });
+
+      questionsHost.querySelectorAll('[data-fill-q]').forEach((input) => {
+        input.addEventListener('input', () => {
+          const qNum = Number(input.getAttribute('data-fill-q'));
+          userAnswers[qNum] = input.value;
+          updateProgress();
+          renderNavStrip();
         });
       });
     }
@@ -189,13 +282,21 @@ export function initExamModule() {
 
     const qListHtml = currentPaper.questions
       .map((q) => {
-        const opts = q.options
-          .map((opt, idx) => `<div><strong>${LETTERS[idx]}.</strong> ${escapeHtml(opt)}</div>`)
-          .join('');
+        let bodyHtml = '';
+        if (q.questionType === 'fill') {
+          bodyHtml = `<div style="padding-left:16px;font-size:10pt;color:#444">作答区：__________________________</div>`;
+        } else if (q.questionType === 'judge') {
+          bodyHtml = `<div class="print-q-options"><div><strong>[ ]</strong> 正确 (✓)</div><div><strong>[ ]</strong> 错误 (✕)</div></div>`;
+        } else {
+          const opts = q.options
+            .map((opt, idx) => `<div><strong>${LETTERS[idx]}.</strong> ${escapeHtml(opt)}</div>`)
+            .join('');
+          bodyHtml = `<div class="print-q-options">${opts}</div>`;
+        }
         return `
           <div class="print-question">
-            <p class="print-q-stem"><strong>${q.number}.</strong> [${escapeHtml(q.chapterName)}] ${escapeHtml(q.stem)}</p>
-            <div class="print-q-options">${opts}</div>
+            <p class="print-q-stem"><strong>${q.number}.</strong> [${escapeHtml(q.chapterName)} · ${escapeHtml(q.typeLabel || '单选题')}] ${escapeHtml(q.stem)}</p>
+            ${bodyHtml}
           </div>
         `;
       })
@@ -204,17 +305,21 @@ export function initExamModule() {
     let ansHtml = '';
     if (includeAnswers) {
       const items = currentPaper.questions
-        .map(
-          (q) => `
-          <div class="print-answer-item">
-            <strong>第 ${q.number} 题（${LETTERS[q.answerIndex]}）</strong>：${escapeHtml(q.explanation)}
-          </div>
-        `
-        )
+        .map((q) => {
+          const ansDisplay =
+            q.questionType === 'choice'
+              ? `${LETTERS[q.answerIndex]}. ${q.options[q.answerIndex]}`
+              : q.correctText;
+          return `
+            <div class="print-answer-item">
+              <strong>第 ${q.number} 题（${escapeHtml(ansDisplay)}）</strong> [${escapeHtml(q.knowledgeTag || q.chapterName)}]：${escapeHtml(q.explanation)}
+            </div>
+          `;
+        })
         .join('');
       ansHtml = `
         <section class="print-answer-section">
-          <h3 class="print-answer-title">参考答案与严谨解析（卷号：${escapeHtml(currentPaper.paperCode)}）</h3>
+          <h3 class="print-answer-title">参考答案与分步解析（卷号：${escapeHtml(currentPaper.paperCode)}）</h3>
           ${items}
         </section>
       `;
@@ -235,11 +340,312 @@ export function initExamModule() {
     `;
   }
 
+  // ==========================================================================
+  // LOCAL WRONG BOOK & FOCUSED PRACTICE MODE
+  // ==========================================================================
+  function renderWrongBook() {
+    const allItems = refreshWrongBookBadge();
+    const filtered =
+      wbFilterChapter === 'all'
+        ? allItems
+        : allItems.filter((it) => it.chapter === wbFilterChapter);
+
+    if (wbDrillMode && wbDrillItems.length > 0) {
+      renderWrongBookDrill();
+      return;
+    }
+    wbDrillMode = false;
+
+    const chapterCounts = new Map();
+    for (const it of allItems) {
+      chapterCounts.set(it.chapter, (chapterCounts.get(it.chapter) || 0) + 1);
+    }
+
+    const filterBtns = [
+      `<button type="button" class="node-chip ${wbFilterChapter === 'all' ? 'is-selected' : ''}" data-wb-ch="all">全部 (${allItems.length})</button>`,
+      ...CHAPTERS.filter((c) => (chapterCounts.get(c.id) || 0) > 0).map(
+        (c) =>
+          `<button type="button" class="node-chip ${wbFilterChapter === c.id ? 'is-selected' : ''}" data-wb-ch="${c.id}">${escapeHtml(c.name)} (${chapterCounts.get(c.id)})</button>`
+      ),
+    ].join('');
+
+    let bodyHtml = '';
+    if (allItems.length === 0) {
+      bodyHtml = `
+        <div class="wb-empty-state">
+          <p style="margin:0 0 0.5rem;font-size:0.98rem;font-weight:600;color:var(--text-primary)">本地错题本目前为空</p>
+          <p style="margin:0 0 0.9rem;font-size:0.85rem">在「在线模考」中交卷批改后，所有答错或未作答的题目会自动收录到这里，支持碎片时间反复专练与手动移出。</p>
+          <button type="button" class="btn btn-primary btn-sm" id="wb-go-exam">前往在线模考刷题</button>
+        </div>
+      `;
+    } else if (filtered.length === 0) {
+      bodyHtml = `<div class="wb-empty-state">当前章节下暂无错题。</div>`;
+    } else {
+      bodyHtml = filtered
+        .map((item, idx) => {
+          const rightDisplay =
+            item.questionType === 'choice' && item.options?.[item.answerIndex]
+              ? `${LETTERS[item.answerIndex]}. ${item.options[item.answerIndex]}`
+              : item.correctText;
+          return `
+            <article class="exam-question-card is-wrong">
+              <div class="exam-q-meta">
+                <div class="exam-q-tags">
+                  <span class="badge badge-danger">错题 #${idx + 1} · 错 ${item.wrongCount || 1} 次</span>
+                  <span class="badge">${escapeHtml(item.chapterName)}</span>
+                  <span class="badge badge-info">${escapeHtml(item.typeLabel || '单选题')}</span>
+                  <span class="knowledge-tag">考点：${escapeHtml(item.knowledgeTag || item.chapterName)}</span>
+                </div>
+              </div>
+              <p class="exam-q-stem">${escapeHtml(item.stem)}</p>
+              <div class="callout" style="font-size:0.83rem">
+                <strong>上次作答：</strong>${escapeHtml(item.userLastAnswer || '未作答')} &nbsp;|&nbsp;
+                <strong style="color:var(--status-success)">正确答案：</strong><span class="mono">${escapeHtml(rightDisplay)}</span>
+              </div>
+              <details style="margin-top:0.55rem">
+                <summary style="cursor:pointer;font-size:0.84rem;color:var(--accent-primary);font-weight:600">查看分步解析</summary>
+                <div class="exam-explanation">${escapeHtml(item.explanation)}</div>
+              </details>
+              <div class="wb-card-actions">
+                <button type="button" class="btn btn-primary btn-sm" data-wb-drill-one="${escapeHtml(item.id)}">重做此题</button>
+                <button type="button" class="btn btn-sm" data-wb-remove="${escapeHtml(item.id)}">已掌握，移出错题本</button>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+    }
+
+    wrongBookView.innerHTML = `
+      <div class="wb-summary-bar">
+        <div class="toolbar-group">
+          <span class="badge badge-accent">本地自动持久化 · 共 ${allItems.length} 道错题</span>
+          ${filtered.length > 0 ? `<button type="button" class="btn btn-primary btn-sm" id="wb-btn-start-drill">开始错题专练（${filtered.length} 题）</button>` : ''}
+        </div>
+        <div class="toolbar-group">
+          <button type="button" class="btn btn-sm" id="wb-btn-export" ${allItems.length === 0 ? 'disabled' : ''}>导出错题本 MD</button>
+          <button type="button" class="btn btn-danger btn-sm" id="wb-btn-clear" ${allItems.length === 0 ? 'disabled' : ''}>清空错题本</button>
+        </div>
+      </div>
+      ${allItems.length > 0 ? `<div class="wb-chapter-filters">${filterBtns}</div>` : ''}
+      <div>${bodyHtml}</div>
+    `;
+
+    wrongBookView.querySelector('#wb-go-exam')?.addEventListener('click', () => setViewMode('online'));
+    wrongBookView.querySelectorAll('[data-wb-ch]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        wbFilterChapter = btn.getAttribute('data-wb-ch');
+        renderWrongBook();
+      });
+    });
+    wrongBookView.querySelector('#wb-btn-start-drill')?.addEventListener('click', () => {
+      wbDrillItems = filtered.slice();
+      wbDrillIndex = 0;
+      wbDrillPick = null;
+      wbDrillChecked = null;
+      wbDrillMode = true;
+      renderWrongBook();
+    });
+    wrongBookView.querySelectorAll('[data-wb-drill-one]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-wb-drill-one');
+        const target = allItems.find((it) => it.id === id);
+        if (!target) return;
+        wbDrillItems = [target];
+        wbDrillIndex = 0;
+        wbDrillPick = null;
+        wbDrillChecked = null;
+        wbDrillMode = true;
+        renderWrongBook();
+      });
+    });
+    wrongBookView.querySelectorAll('[data-wb-remove]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-wb-remove');
+        removeWrongItem(id);
+        showToast('已从错题本移出', 'success');
+        renderWrongBook();
+      });
+    });
+    wrongBookView.querySelector('#wb-btn-export')?.addEventListener('click', () => {
+      const md = exportWrongBookMarkdown(allItems);
+      downloadTextFile('wrong_notes_web.md', md);
+      showToast('已导出本地错题本 wrong_notes_web.md', 'success');
+    });
+    wrongBookView.querySelector('#wb-btn-clear')?.addEventListener('click', () => {
+      if (!window.confirm(`确认清空全部 ${allItems.length} 道本地错题吗？此操作不可恢复。`)) return;
+      clearWrongBook();
+      showToast('已清空本地错题本', 'info');
+      renderWrongBook();
+    });
+  }
+
+  function renderWrongBookDrill() {
+    if (wbDrillIndex >= wbDrillItems.length) {
+      wbDrillMode = false;
+      renderWrongBook();
+      return;
+    }
+
+    const q = wbDrillItems[wbDrillIndex];
+    const qType = q.questionType || 'choice';
+    const isChecked = wbDrillChecked !== null;
+
+    let inputHtml = '';
+    if (qType === 'fill') {
+      const val = typeof wbDrillPick === 'string' ? wbDrillPick : '';
+      const cls = ['fill-input'];
+      if (isChecked) cls.push(wbDrillChecked.isCorrect ? 'is-right' : 'is-wrong');
+      inputHtml = `
+        <div class="fill-answer-box">
+          <input type="text" class="${cls.join(' ')}" id="wb-drill-fill-input" value="${escapeHtml(val)}" placeholder="${escapeHtml(q.placeholder || '请输入答案')}" autocomplete="off" ${isChecked ? 'disabled' : ''}>
+        </div>
+      `;
+    } else {
+      const isJudge = qType === 'judge';
+      const optsHtml = (q.options || [])
+        .map((opt, idx) => {
+          const optCls = ['exam-option'];
+          if (isChecked) {
+            optCls.push('is-locked');
+            if (idx === q.answerIndex) optCls.push('is-right');
+            else if (wbDrillPick === idx) optCls.push('is-wrong-pick');
+          } else if (wbDrillPick === idx) {
+            optCls.push('is-selected');
+          }
+          const keyPrefix = isJudge ? '' : `<span class="exam-opt-key">${LETTERS[idx]}.</span>`;
+          return `
+            <button type="button" class="${optCls.join(' ')}" data-wb-opt="${idx}" ${isChecked ? 'disabled' : ''}>
+              ${keyPrefix}
+              <span>${escapeHtml(opt)}</span>
+            </button>
+          `;
+        })
+        .join('');
+      inputHtml = `<div class="exam-options ${isJudge ? 'is-judge' : ''}">${optsHtml}</div>`;
+    }
+
+    let resultHtml = '';
+    if (isChecked) {
+      const bannerCls = wbDrillChecked.isCorrect ? 'callout-success' : 'callout-danger';
+      const bannerTitle = wbDrillChecked.isCorrect
+        ? '回答正确 ✓！你已攻克此题，可以点击下方按钮移出错题本。'
+        : `回答有误 ✕（你的作答：${escapeHtml(wbDrillChecked.userDisplay)}，正确答案：${escapeHtml(wbDrillChecked.rightDisplay)}），已保留在错题本中。`;
+      resultHtml = `
+        <div class="callout ${bannerCls}" style="margin-top:0.75rem"><strong>${bannerTitle}</strong></div>
+        <div class="exam-explanation"><strong>分步解析：</strong>\n${escapeHtml(q.explanation)}</div>
+      `;
+    }
+
+    wrongBookView.innerHTML = `
+      <div class="wb-drill-header">
+        <div>
+          <strong>错题专练模式</strong> · 第 ${wbDrillIndex + 1} / ${wbDrillItems.length} 题
+        </div>
+        <button type="button" class="btn btn-sm" id="wb-drill-exit">返回错题列表</button>
+      </div>
+      <article class="exam-question-card ${isChecked ? (wbDrillChecked.isCorrect ? 'is-correct' : 'is-wrong') : ''}">
+        <div class="exam-q-meta">
+          <div class="exam-q-tags">
+            <span class="badge badge-accent">${escapeHtml(q.typeLabel || '单选题')}</span>
+            <span class="badge">${escapeHtml(q.chapterName)}</span>
+            <span class="knowledge-tag">考点：${escapeHtml(q.knowledgeTag || q.chapterName)}</span>
+          </div>
+          <span class="badge badge-danger">历史错 ${q.wrongCount || 1} 次</span>
+        </div>
+        <p class="exam-q-stem">${escapeHtml(q.stem)}</p>
+        ${inputHtml}
+        ${resultHtml}
+        <div class="wb-card-actions">
+          ${!isChecked ? `<button type="button" class="btn btn-primary btn-sm" id="wb-drill-check">核对答案</button>` : ''}
+          ${isChecked && wbDrillChecked.isCorrect ? `<button type="button" class="btn btn-primary btn-sm" id="wb-drill-mastered">已掌握，移出错题本</button>` : ''}
+          ${isChecked ? `<button type="button" class="btn btn-sm" id="wb-drill-next">${wbDrillIndex + 1 < wbDrillItems.length ? '下一道错题 →' : '完成本轮专练'}</button>` : ''}
+        </div>
+      </article>
+    `;
+
+    wrongBookView.querySelector('#wb-drill-exit')?.addEventListener('click', () => {
+      wbDrillMode = false;
+      renderWrongBook();
+    });
+
+    wrongBookView.querySelectorAll('[data-wb-opt]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        wbDrillPick = Number(btn.getAttribute('data-wb-opt'));
+        wrongBookView.querySelectorAll('[data-wb-opt]').forEach((b) => {
+          b.classList.toggle('is-selected', Number(b.getAttribute('data-wb-opt')) === wbDrillPick);
+        });
+      });
+    });
+
+    const fillEl = wrongBookView.querySelector('#wb-drill-fill-input');
+    fillEl?.addEventListener('input', () => {
+      wbDrillPick = fillEl.value;
+    });
+    fillEl?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !isChecked) {
+        wrongBookView.querySelector('#wb-drill-check')?.click();
+      }
+    });
+
+    wrongBookView.querySelector('#wb-drill-check')?.addEventListener('click', () => {
+      const res = checkSingleAnswer(q, wbDrillPick);
+      if (!res.answered) {
+        showToast('请先选择或输入答案再核对', 'info');
+        return;
+      }
+      wbDrillChecked = res;
+      if (!res.isCorrect) {
+        recordWrongItems([{ ...q, userDisplay: res.userDisplay }]);
+        q.wrongCount = (q.wrongCount || 1) + 1;
+        refreshWrongBookBadge();
+      }
+      renderWrongBookDrill();
+    });
+
+    wrongBookView.querySelector('#wb-drill-mastered')?.addEventListener('click', () => {
+      removeWrongItem(q.id);
+      wbDrillItems.splice(wbDrillIndex, 1);
+      wbDrillPick = null;
+      wbDrillChecked = null;
+      refreshWrongBookBadge();
+      showToast('已移出错题本！继续加油', 'success');
+      if (wbDrillItems.length === 0 || wbDrillIndex >= wbDrillItems.length) {
+        wbDrillMode = false;
+        renderWrongBook();
+      } else {
+        renderWrongBookDrill();
+      }
+    });
+
+    wrongBookView.querySelector('#wb-drill-next')?.addEventListener('click', () => {
+      wbDrillIndex++;
+      wbDrillPick = null;
+      wbDrillChecked = null;
+      if (wbDrillIndex >= wbDrillItems.length) {
+        wbDrillMode = false;
+        showToast('本轮错题专练已完成！', 'success');
+        renderWrongBook();
+      } else {
+        renderWrongBookDrill();
+      }
+    });
+  }
+
+  // ==========================================================================
+  // EXAM LIFECYCLE
+  // ==========================================================================
   function submitExam() {
     if (!currentPaper || submitted) return;
     submitted = true;
     stopTimer();
     lastGrade = gradeExam(currentPaper, userAnswers);
+
+    // Auto-capture wrong items into localStorage Wrong Book
+    if (lastGrade.wrongItems.length > 0) {
+      recordWrongItems(lastGrade.wrongItems);
+    }
+    refreshWrongBookBadge();
 
     btnSubmit.disabled = true;
     btnExportMd.disabled = false;
@@ -259,7 +665,7 @@ export function initExamModule() {
     summaryMetrics.innerHTML = `
       <div class="kv-item"><div class="kv-label">模拟得分</div><div class="kv-value">${lastGrade.score} 分</div></div>
       <div class="kv-item"><div class="kv-label">答对 / 总题数</div><div class="kv-value">${lastGrade.correctCount} / ${lastGrade.totalQuestions}</div></div>
-      <div class="kv-item"><div class="kv-label">错题（含未答）</div><div class="kv-value">${lastGrade.wrongCount} 题</div></div>
+      <div class="kv-item"><div class="kv-label">已收录错题</div><div class="kv-value">${lastGrade.wrongCount} 题</div></div>
       <div class="kv-item"><div class="kv-label">实际用时</div><div class="kv-value">${formatTime(usedSec)}</div></div>
     `;
 
@@ -267,20 +673,26 @@ export function initExamModule() {
     renderNavStrip();
     renderQuestions();
     reportPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    showToast(`批改完成！本次得分 ${lastGrade.score} 分，可一键导出错题 Markdown`, 'success');
+    showToast(
+      lastGrade.wrongCount > 0
+        ? `批改完成！得分 ${lastGrade.score} 分，${lastGrade.wrongCount} 道错题已自动收录至本地错题本`
+        : `满分 100 分！全部答对，太棒了！`,
+      'success'
+    );
   }
 
   function createNewPaper() {
-    const count = Number(sizeSelect.value) || 18;
-    // Combine timestamp & random entropy so every click yields a fresh paper
+    const count = Number(sizeSelect.value) || 21;
+    const chapterFilter = chapterFilterSelect?.value || 'all';
+    const typeFilter = typeFilterSelect?.value || 'all';
     const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
-    currentPaper = generateExamPaper(count, seed);
+    currentPaper = generateExamPaper(count, seed, { chapterFilter, typeFilter });
     userAnswers = {};
     submitted = false;
     lastGrade = null;
 
     paperCodeBadge.textContent = `卷号：${currentPaper.paperCode}`;
-    btnSubmit.disabled = false;
+    btnSubmit.disabled = currentPaper.totalQuestions === 0;
     btnExportMd.disabled = true;
     statusBadge.className = 'badge';
     statusBadge.textContent = '作答中';
@@ -296,23 +708,32 @@ export function initExamModule() {
   function setViewMode(mode) {
     viewMode = mode;
     btnModeOnline.classList.toggle('is-active', mode === 'online');
+    btnModeWrongBook.classList.toggle('is-active', mode === 'wrongbook');
     btnModePrint.classList.toggle('is-active', mode === 'print');
+
     onlineView.style.display = mode === 'online' ? 'block' : 'none';
+    wrongBookView.style.display = mode === 'wrongbook' ? 'block' : 'none';
     printSheet.classList.toggle('is-preview', mode === 'print');
     printAnsWrap.style.display = mode === 'print' ? 'inline-flex' : 'none';
     btnDoPrint.style.display = mode === 'print' ? 'inline-flex' : 'none';
+
     if (mode === 'print') renderPrintSheet();
+    if (mode === 'wrongbook') renderWrongBook();
   }
 
   btnGenerate.addEventListener('click', () => {
     createNewPaper();
+    if (viewMode === 'wrongbook') setViewMode('online');
     showToast(`已生成全新 ${currentPaper.totalQuestions} 题模拟试卷（卷号 ${currentPaper.paperCode}）`, 'success');
   });
 
   sizeSelect.addEventListener('change', createNewPaper);
+  chapterFilterSelect?.addEventListener('change', createNewPaper);
+  typeFilterSelect?.addEventListener('change', createNewPaper);
 
   btnSubmit.addEventListener('click', () => {
-    const unanswered = currentPaper.totalQuestions - Object.keys(userAnswers).length;
+    const answered = currentPaper.questions.filter(isQuestionAnswered).length;
+    const unanswered = currentPaper.totalQuestions - answered;
     if (unanswered > 0) {
       const ok = window.confirm(`还有 ${unanswered} 道题尚未作答，确认现在交卷并自动批改吗？`);
       if (!ok) return;
@@ -324,10 +745,11 @@ export function initExamModule() {
     if (!lastGrade) return;
     const md = buildWrongNotesMarkdown(lastGrade);
     downloadTextFile('wrong_notes_web.md', md);
-    showToast('已导出错题本 wrong_notes_web.md', 'success');
+    showToast('已导出本次错题 wrong_notes_web.md', 'success');
   });
 
   btnModeOnline.addEventListener('click', () => setViewMode('online'));
+  btnModeWrongBook.addEventListener('click', () => setViewMode('wrongbook'));
   btnModePrint.addEventListener('click', () => setViewMode('print'));
   printWithAnsCheckbox.addEventListener('change', renderPrintSheet);
   btnDoPrint.addEventListener('click', () => {
@@ -335,10 +757,13 @@ export function initExamModule() {
     window.print();
   });
 
+  refreshWrongBookBadge();
   createNewPaper();
 
   return {
-    onShow() {},
+    onShow() {
+      refreshWrongBookBadge();
+    },
     onThemeChange() {},
   };
 }

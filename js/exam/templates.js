@@ -9,6 +9,7 @@ import { analyzeFormula, checkEquivalence, evaluateAST, parseFormula } from '../
 import { analyzeRelationProperties, computeWarshallSteps } from '../core/relation.js';
 import { analyzeSubset, buildHasseDiagram, checkLattice } from '../core/poset.js';
 import { computeHandshaking, runKruskal } from '../core/graph.js';
+import { EXTRA_GENERATORS_BY_CHAPTER } from './extra-templates.js';
 
 export const CHAPTERS = [
   { id: 'logic', name: '命题逻辑' },
@@ -17,6 +18,7 @@ export const CHAPTERS = [
   { id: 'function', name: '函数性质' },
   { id: 'poset', name: '偏序集与哈斯图' },
   { id: 'graph', name: '图论基础' },
+  { id: 'algebra', name: '代数系统' },
 ];
 
 /**
@@ -50,10 +52,40 @@ export function createRng(seed) {
   };
 }
 
+const BASE_KNOWLEDGE_TAGS = {
+  logic_truth_eval: '真值表 · 复合命题求值',
+  logic_normal_form: '主范式 · PDNF/PCNF 编码',
+  logic_classification: '公式类型 · 重言/矛盾/可满足',
+  logic_equivalence: '等值演算 · 逻辑等价判定',
+  pred_finite_domain: '谓词逻辑 · 有限域量词求值',
+  pred_mixed_quantifier: '谓词逻辑 · 混合量词次序',
+  pred_negation: '谓词等值 · 量词否定移入',
+  pred_bound_vars: '谓词语法 · 自由与约束变元',
+  set_sym_diff: '集合运算 · 对称差 A⊕B',
+  set_cardinality_rel_count: '集合基数 · 幂集与关系计数',
+  rel_special_counts: '二元关系 · 自反/对称关系计数',
+  rel_properties: '二元关系 · 五大性质综合判定',
+  rel_warshall_count: '关系闭包 · Warshall 传递闭包',
+  rel_equiv_mod: '等价关系 · 模同余等价类划分',
+  func_classify: '函数性质 · 有限域单满双射',
+  func_counting: '函数计数 · 总函数与单射数',
+  func_composition: '函数运算 · 复合函数 (g∘f)(x)',
+  func_inverse: '函数运算 · 逆函数求值',
+  poset_hasse_edges: '偏序集 · 哈斯图覆盖边数',
+  poset_lub_glb: '偏序集 · 最小上界 LUB 与最大下界 GLB',
+  poset_extremals: '偏序集 · 极大/极小/最大/最小元',
+  poset_lattice: '格论基础 · 格 (Lattice) 判定',
+  graph_handshaking: '图论基础 · 握手定理 ∑deg(v)=2|E|',
+  graph_planar_euler: '平面图 · 欧拉公式 v-e+r=2',
+  graph_tree_leaves: '树论基础 · 度序列与树叶个数',
+  graph_kmn: '欧拉图与二分图 · 完全二分图 K_{m,n}',
+  graph_kruskal_mst: '最小生成树 · Kruskal 权值计算',
+};
+
 /**
  * Helper to package 1 correct option + 3 distinct distractors, shuffled cleanly.
  */
-function buildMCQuestion(rng, { chapter, chapterName, templateId, stem, correct, distractors, explanation, meta }) {
+function buildMCQuestion(rng, { chapter, chapterName, templateId, knowledgeTag, stem, correct, distractors, explanation, meta }) {
   const uniqueDistractors = [];
   const seen = new Set([String(correct)]);
   for (const d of distractors) {
@@ -78,9 +110,12 @@ function buildMCQuestion(rng, { chapter, chapterName, templateId, stem, correct,
   const answerIndex = options.indexOf(String(correct));
 
   return {
+    questionType: 'choice',
+    typeLabel: '单选题',
     chapter,
     chapterName,
     templateId,
+    knowledgeTag: knowledgeTag || BASE_KNOWLEDGE_TAGS[templateId] || chapterName,
     stem,
     options,
     answerIndex,
@@ -1169,12 +1204,13 @@ function genGraphKruskalMstQ(rng) {
 }
 
 const GENERATORS_BY_CHAPTER = {
-  logic: [genLogicTruthEval, genLogicNormalForm, genLogicClassification, genLogicEquivalence],
-  predicate: [genPredicateFiniteDomain, genPredicateMixedQuantifier, genPredicateNegation, genPredicateBoundVars],
-  set_relation: [genSetOperations, genPowerSetRelationsCount, genRelationPropertiesQ, genRelationTransitiveClosureQ, genEquivalenceModQ],
-  function: [genFunctionClassification, genFunctionCounting, genFunctionComposition, genFunctionInverse],
-  poset: [genPosetHasseEdges, genPosetLubGlb, genPosetExtremals, genPosetLatticeQ],
-  graph: [genGraphHandshakingQ, genGraphEulerPlanarQ, genGraphTreeLeavesQ, genGraphCompleteBipartiteQ, genGraphKruskalMstQ],
+  logic: [genLogicTruthEval, genLogicNormalForm, genLogicClassification, genLogicEquivalence, ...EXTRA_GENERATORS_BY_CHAPTER.logic],
+  predicate: [genPredicateFiniteDomain, genPredicateMixedQuantifier, genPredicateNegation, genPredicateBoundVars, ...EXTRA_GENERATORS_BY_CHAPTER.predicate],
+  set_relation: [genSetOperations, genPowerSetRelationsCount, genRelationPropertiesQ, genRelationTransitiveClosureQ, genEquivalenceModQ, ...EXTRA_GENERATORS_BY_CHAPTER.set_relation],
+  function: [genFunctionClassification, genFunctionCounting, genFunctionComposition, genFunctionInverse, ...EXTRA_GENERATORS_BY_CHAPTER.function],
+  poset: [genPosetHasseEdges, genPosetLubGlb, genPosetExtremals, genPosetLatticeQ, ...EXTRA_GENERATORS_BY_CHAPTER.poset],
+  graph: [genGraphHandshakingQ, genGraphEulerPlanarQ, genGraphTreeLeavesQ, genGraphCompleteBipartiteQ, genGraphKruskalMstQ, ...EXTRA_GENERATORS_BY_CHAPTER.graph],
+  algebra: [...EXTRA_GENERATORS_BY_CHAPTER.algebra],
 };
 
 /**
@@ -1190,29 +1226,40 @@ export function generateQuestionForChapter(chapterId, rng) {
 }
 
 /**
- * Generate a balanced, stem-deduplicated mock exam paper across all 6 chapters.
- * @param {number} [totalQuestions=18]
+ * Generate a balanced, stem-deduplicated mock exam paper across all 7 chapters
+ * (or a single focused chapter / specific question type mode).
+ *
+ * @param {number} [totalQuestions=21]
  * @param {number} [seed=Date.now()]
+ * @param {{ chapterFilter?: string, typeFilter?: 'all'|'choice'|'judge'|'fill' }} [options]
  */
-export function generateExamPaper(totalQuestions = 18, seed = Date.now()) {
+export function generateExamPaper(totalQuestions = 21, seed = Date.now(), options = {}) {
   const rng = createRng(seed);
+  const { chapterFilter = 'all', typeFilter = 'all' } = options;
+
+  const targetChapters =
+    chapterFilter && chapterFilter !== 'all'
+      ? CHAPTERS.filter((c) => c.id === chapterFilter)
+      : CHAPTERS;
+
   const questions = [];
   const seenStems = new Set();
-  const perChapterBase = Math.floor(totalQuestions / CHAPTERS.length);
-  const remainder = totalQuestions % CHAPTERS.length;
+  const perChapterBase = Math.floor(totalQuestions / targetChapters.length);
+  const remainder = totalQuestions % targetChapters.length;
 
-  for (let cIdx = 0; cIdx < CHAPTERS.length; cIdx++) {
-    const chapter = CHAPTERS[cIdx];
+  for (let cIdx = 0; cIdx < targetChapters.length; cIdx++) {
+    const chapter = targetChapters[cIdx];
     const targetCount = perChapterBase + (cIdx < remainder ? 1 : 0);
-    const generators = GENERATORS_BY_CHAPTER[chapter.id];
+    const generators = rng.shuffle(GENERATORS_BY_CHAPTER[chapter.id]);
 
     let produced = 0;
     let attempts = 0;
-    while (produced < targetCount && attempts < 120) {
+    let rot = 0;
+    while (produced < targetCount && attempts < 180) {
       attempts++;
-      // Rotate through templates first so each chapter has rich variety
-      const gen = produced < generators.length ? generators[produced] : rng.pick(generators);
+      const gen = rot < generators.length ? generators[rot++] : rng.pick(generators);
       const q = gen(rng);
+      if (typeFilter !== 'all' && q.questionType !== typeFilter) continue;
       if (!seenStems.has(q.stem)) {
         seenStems.add(q.stem);
         questions.push(q);
@@ -1221,18 +1268,19 @@ export function generateExamPaper(totalQuestions = 18, seed = Date.now()) {
     }
   }
 
-  // Assign final 1-based numbering (keep chapter grouping neat for academic exam readability)
   const numbered = questions.map((q, idx) => ({
     ...q,
     number: idx + 1,
   }));
 
   const code = `DM02324-${String(seed).slice(-6)}`;
-  const durationMinutes = totalQuestions <= 12 ? 20 : totalQuestions <= 18 ? 30 : 45;
+  const durationMinutes = totalQuestions <= 14 ? 20 : totalQuestions <= 21 ? 35 : 50;
 
   return {
     paperCode: code,
     seed,
+    chapterFilter,
+    typeFilter,
     totalQuestions: numbered.length,
     durationMinutes,
     generatedAt: new Date().toISOString(),

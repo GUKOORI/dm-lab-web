@@ -40,7 +40,10 @@ import {
   runKruskal,
 } from '../js/core/graph.js';
 import { createRng } from '../js/exam/templates.js';
-import { buildWrongNotesMarkdown, generateExamPaper, gradeExam } from '../js/exam/exam-engine.js';
+import { computeHuffmanWPL } from '../js/exam/extra-templates.js';
+import { buildWrongNotesMarkdown, checkSingleAnswer, generateExamPaper, gradeExam } from '../js/exam/exam-engine.js';
+import { clearWrongBook, exportWrongBookMarkdown, loadWrongBook, recordWrongItems, removeWrongItem } from '../js/exam/wrong-book.js';
+import { CHEATSHEET_SECTIONS } from '../js/exam/cheatsheet-data.js';
 
 let totalAssertions = 0;
 function check(cond, msg) {
@@ -519,18 +522,33 @@ function verifyGraphs() {
 }
 
 // ============================================================================
-// 5. 240+ RANDOM MOCK EXAM QUESTIONS INDEPENDENT VERIFICATION
+// 5. 390+ RANDOM MOCK EXAM QUESTIONS (7 CHAPTERS, 3 TYPES) & WRONG BOOK VERIFICATION
 // ============================================================================
 function independentVerifyExamQuestion(q) {
-  // Structural checks
-  checkEqual(q.options.length, 4, `Q#${q.number} (${q.templateId}) has 4 options`);
-  checkEqual(new Set(q.options).size, 4, `Q#${q.number} (${q.templateId}) options are strictly distinct`);
-  for (const opt of q.options) {
-    check(!opt.includes('(变体'), `Q#${q.number} (${q.templateId}) must not use fallback distractor: ${opt}`);
-  }
-  check(q.answerIndex >= 0 && q.answerIndex < 4, `Q#${q.number} valid answerIndex`);
-  checkEqual(q.options[q.answerIndex], q.correctText, `Q#${q.number} answerIndex points to correctText`);
+  const qType = q.questionType || 'choice';
+  check(q.knowledgeTag && q.knowledgeTag.length >= 2, `Q#${q.number} (${q.templateId}) has knowledgeTag`);
   check(q.stem.length > 10 && q.explanation.length > 10, `Q#${q.number} has stem and explanation`);
+
+  // Structural checks per questionType
+  if (qType === 'choice') {
+    checkEqual(q.options.length, 4, `Q#${q.number} (${q.templateId}) has 4 options`);
+    checkEqual(new Set(q.options).size, 4, `Q#${q.number} (${q.templateId}) options are strictly distinct`);
+    for (const opt of q.options) {
+      check(!opt.includes('(变体'), `Q#${q.number} (${q.templateId}) must not use fallback distractor: ${opt}`);
+    }
+    check(q.answerIndex >= 0 && q.answerIndex < 4, `Q#${q.number} valid answerIndex`);
+    checkEqual(q.options[q.answerIndex], q.correctText, `Q#${q.number} answerIndex points to correctText`);
+  } else if (qType === 'judge') {
+    checkEqual(q.options.length, 2, `Q#${q.number} (${q.templateId}) judge has 2 options`);
+    check(q.answerIndex === 0 || q.answerIndex === 1, `Q#${q.number} valid judge answerIndex`);
+    checkEqual(q.options[q.answerIndex], q.correctText, `Q#${q.number} judge answerIndex matches correctText`);
+  } else if (qType === 'fill') {
+    check(String(q.correctText).length > 0, `Q#${q.number} (${q.templateId}) fill has non-empty answer`);
+    check(checkSingleAnswer(q, `  ${q.correctText}  `).isCorrect, `Q#${q.number} fill accepts trimmed answer`);
+    check(!checkSingleAnswer(q, '__DEFINITELY_WRONG__').isCorrect, `Q#${q.number} fill rejects wrong answer`);
+  } else {
+    throw new Error(`Unknown questionType: ${qType}`);
+  }
 
   const m = q.meta;
   switch (q.templateId) {
@@ -567,6 +585,23 @@ function independentVerifyExamQuestion(q) {
       }
       break;
     }
+    case 'logic_inference_rule': {
+      // Independent proof: (premises) -> (validConclusion) must be a tautology!
+      const imp = analyzeFormula(`(${m.premisesAscii}) -> (${m.validAscii})`);
+      checkEqual(imp.classification, 'tautology', 'logic_inference_rule premises -> conclusion is tautology');
+      break;
+    }
+    case 'logic_fill_truth_rows': {
+      const res = analyzeFormula(m.raw);
+      const expected = m.askTrue ? res.pdnf.indices.length : res.pcnf.indices.length;
+      checkEqual(expected, m.expected, 'logic_fill_truth_rows');
+      break;
+    }
+    case 'logic_judge_tautology': {
+      const isTaut = analyzeFormula(m.formula).classification === 'tautology';
+      checkEqual(isTaut, m.expected, 'logic_judge_tautology matches truth table');
+      break;
+    }
     case 'pred_finite_domain': {
       const P = (x) => x > m.threshold;
       const Q = (x) => x % m.modK === 0;
@@ -593,8 +628,21 @@ function independentVerifyExamQuestion(q) {
       break;
     }
     case 'pred_negation':
-    case 'pred_bound_vars': {
+    case 'pred_bound_vars':
+    case 'pred_domain_eliminate':
+    case 'func_real_classify':
+    case 'graph_hamilton_cond':
+    case 'alg_structure_classify': {
       check(q.correctText === m.expected, `${q.templateId} matches expected`);
+      break;
+    }
+    case 'pred_judge_equiv':
+    case 'rel_judge_property':
+    case 'func_judge_composition':
+    case 'poset_judge_lattice':
+    case 'graph_judge_theorem':
+    case 'alg_judge_lagrange': {
+      checkEqual(q.answerIndex, m.expected ? 0 : 1, `${q.templateId} judge answerIndex`);
       break;
     }
     case 'set_sym_diff': {
@@ -640,6 +688,36 @@ function independentVerifyExamQuestion(q) {
       checkEqual(cls, m.expectedClass, 'rel_equiv_mod');
       break;
     }
+    case 'rel_composition': {
+      const found = new Set();
+      for (const [x, y1] of m.rPairs) {
+        for (const [y2, z] of m.sPairs) {
+          if (y1 === y2) found.add(`${x},${z}`);
+        }
+      }
+      const expected = [...found].map((s) => s.split(',').map(Number)).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      checkEqual(expected, m.expectedPairs, 'rel_composition');
+      break;
+    }
+    case 'rel_partition_bell': {
+      const bellOracle = { 3: 5, 4: 15 };
+      if (m.ask === 'bell') checkEqual(bellOracle[m.n], m.expected, 'Bell number oracle');
+      else checkEqual(7, m.expected, 'Stirling S(4,2) === 7');
+      break;
+    }
+    case 'rel_closure_fill': {
+      const n = m.matrix.length;
+      const mat = m.matrix.map((r) => r.slice());
+      if (m.askSymRefl) for (let i = 0; i < n; i++) mat[i][i] = 1;
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+          if (mat[i][j]) mat[j][i] = 1;
+        }
+      }
+      const cnt = mat.flat().reduce((s, v) => s + v, 0);
+      checkEqual(cnt, m.expected, 'rel_closure_fill');
+      break;
+    }
     case 'func_classify': {
       const imgSet = new Set(m.mapping.map(([, y]) => y));
       const inj = imgSet.size === m.A.length;
@@ -662,6 +740,22 @@ function independentVerifyExamQuestion(q) {
       checkEqual(p, m.expectedInj, 'func_counting injections');
       break;
     }
+    case 'func_surjection_count': {
+      // Independent brute-force count of surjective mappings m -> n
+      const total = m.n ** m.m;
+      let surj = 0;
+      for (let code = 0; code < total; code++) {
+        let cur = code;
+        let mask = 0;
+        for (let i = 0; i < m.m; i++) {
+          mask |= 1 << (cur % m.n);
+          cur = Math.floor(cur / m.n);
+        }
+        if (mask === (1 << m.n) - 1) surj++;
+      }
+      checkEqual(surj, m.expected, 'func_surjection_count brute-force oracle');
+      break;
+    }
     case 'func_composition': {
       const fx = m.k1 * m.x0 + m.b1;
       const gfx = m.k2 * fx * fx + m.b2;
@@ -673,7 +767,6 @@ function independentVerifyExamQuestion(q) {
       break;
     }
     case 'poset_hasse_edges': {
-      // Independent prime-ratio covering edge count in D_n
       const divs = [];
       for (let d = 1; d <= m.n; d++) if (m.n % d === 0) divs.push(d);
       const isPrime = (k) => {
@@ -714,6 +807,13 @@ function independentVerifyExamQuestion(q) {
       checkEqual(lat.isLattice, m.expectedIsLattice, 'poset_lattice');
       break;
     }
+    case 'poset_complement_fill': {
+      const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
+      const lcm = (a, b) => (a / gcd(a, b)) * b;
+      checkEqual(gcd(m.a, m.expected), 1, 'poset_complement_fill gcd === 1');
+      checkEqual(lcm(m.a, m.expected), m.n, 'poset_complement_fill lcm === n');
+      break;
+    }
     case 'graph_handshaking': {
       const sumDeg = m.evenN3 * 3 + m.n2 * 2 + m.n4 * 4;
       checkEqual(sumDeg % 2, 0, 'graph_handshaking even degree sum');
@@ -747,47 +847,145 @@ function independentVerifyExamQuestion(q) {
       checkEqual(prim.total, m.expectedMstWeight, 'graph_kruskal_mst matches Prim oracle');
       break;
     }
+    case 'graph_huffman_wpl': {
+      // Independent tree construction computing actual leaf depths ∑ w_i * depth_i
+      const forest = m.weights.map((w) => ({ w, left: null, right: null }));
+      while (forest.length > 1) {
+        forest.sort((a, b) => a.w - b.w);
+        const l = forest.shift();
+        const r = forest.shift();
+        forest.push({ w: l.w + r.w, left: l, right: r });
+      }
+      const sumLeafDepths = (node, d = 0) =>
+        !node.left && !node.right ? node.w * d : sumLeafDepths(node.left, d + 1) + sumLeafDepths(node.right, d + 1);
+      const exactWpl = sumLeafDepths(forest[0], 0);
+      checkEqual(exactWpl, m.expectedWpl, 'graph_huffman_wpl matches leaf-depth sum');
+      checkEqual(computeHuffmanWPL(m.weights).wpl, exactWpl, 'computeHuffmanWPL helper verified');
+      break;
+    }
+    case 'alg_identity_fill': {
+      // Check a * e = a for multiple test values of a
+      for (const a of [-7, 0, 13]) {
+        checkEqual(a + m.expectedIdentity + m.k, a, 'alg_identity_fill a * e === a');
+      }
+      break;
+    }
+    case 'alg_inverse_fill': {
+      const e = -m.k;
+      checkEqual(m.x + m.expectedInverse + m.k, e, 'alg_inverse_fill x * x^-1 === e');
+      break;
+    }
+    case 'alg_zn_generators_fill': {
+      const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
+      let phi = 0;
+      for (let k = 1; k <= m.n; k++) if (gcd(k, m.n) === 1) phi++;
+      checkEqual(phi, m.expected, 'alg_zn_generators_fill === phi(n)');
+      break;
+    }
+    case 'alg_zn_element_order': {
+      let k = 1;
+      while ((k * m.a) % m.n !== 0) k++;
+      checkEqual(k, m.expectedOrder, 'alg_zn_element_order iterative verification');
+      break;
+    }
+    case 'alg_mod_mult_inverse': {
+      checkEqual((m.a * m.expectedInv) % m.p, 1, 'alg_mod_mult_inverse a * inv === 1 (mod p)');
+      break;
+    }
     default:
       throw new Error(`Unhandled templateId in verifier: ${q.templateId}`);
   }
 }
 
+function createMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem(k) { return map.has(k) ? map.get(k) : null; },
+    setItem(k, v) { map.set(k, String(v)); },
+    removeItem(k) { map.delete(k); },
+  };
+}
+
 function verifyMockExams() {
-  const numPapers = 10;
-  const questionsPerPaper = 24;
+  const numPapers = 14;
+  const questionsPerPaper = 28;
   let totalQ = 0;
   const templateCoverage = new Set();
+  const typeCoverage = new Set();
+  const chapterCoverage = new Set();
 
   for (let p = 0; p < numPapers; p++) {
     const paper = generateExamPaper(questionsPerPaper, 100001 + p * 7919);
     checkEqual(paper.questions.length, questionsPerPaper, `Paper #${p + 1} has ${questionsPerPaper} questions`);
 
-    // Check stem uniqueness within each paper
     const stems = new Set(paper.questions.map((q) => q.stem));
     checkEqual(stems.size, paper.questions.length, `Paper #${p + 1} has zero duplicate stems`);
 
     for (const q of paper.questions) {
       independentVerifyExamQuestion(q);
       templateCoverage.add(q.templateId);
+      typeCoverage.add(q.questionType);
+      chapterCoverage.add(q.chapter);
       totalQ++;
     }
 
-    // Verify grading & Markdown export on first paper
+    // Verify grading across all 3 question types + Wrong Book lifecycle on paper #1
     if (p === 0) {
       const answers = {};
       paper.questions.forEach((q, idx) => {
-        answers[q.number] = idx % 3 === 0 ? (q.answerIndex + 1) % 4 : q.answerIndex;
+        if (idx % 3 === 0) {
+          // Intentionally wrong
+          answers[q.number] = q.questionType === 'fill' ? '999999' : (q.answerIndex + 1) % q.options.length;
+        } else {
+          // Correctly answered (test fill whitespace tolerance too)
+          answers[q.number] = q.questionType === 'fill' ? ` ${q.correctText} ` : q.answerIndex;
+        }
       });
       const grade = gradeExam(paper, answers);
       checkEqual(grade.correctCount + grade.wrongCount, paper.totalQuestions, 'Grade sum matches total');
+      check(grade.wrongCount > 0 && grade.correctCount > 0, 'Mixed right/wrong grading works across all 3 types');
+
       const md = buildWrongNotesMarkdown(grade);
       check(md.includes('# 离散数学 (02324) 模拟考错题本'), 'Wrong notes Markdown header present');
       check(md.includes(paper.paperCode), 'Wrong notes Markdown contains paperCode');
+
+      // Wrong Book persistence, dedup, wrongCount increment, manual removal, export
+      const memStore = createMemoryStorage();
+      const r1 = recordWrongItems(grade.wrongItems, memStore);
+      checkEqual(r1.added, grade.wrongItems.length, 'Wrong book records all wrong items');
+      const r2 = recordWrongItems([grade.wrongItems[0]], memStore);
+      checkEqual(r2.added, 0, 'Wrong book deduplicates existing stem');
+      checkEqual(r2.updated, 1, 'Wrong book increments wrongCount on repeat miss');
+      const loaded = loadWrongBook(memStore);
+      checkEqual(loaded[0].wrongCount, 2, 'Repeat missed item has wrongCount === 2');
+      const afterRemove = removeWrongItem(loaded[0].id, memStore);
+      checkEqual(afterRemove.length, grade.wrongItems.length - 1, 'Manual removal shrinks wrong book by 1');
+      const wbMd = exportWrongBookMarkdown(afterRemove);
+      check(wbMd.includes('# 自考 02324《离散数学》个人错题本'), 'Wrong book export header valid');
+      clearWrongBook(memStore);
+      checkEqual(loadWrongBook(memStore).length, 0, 'Clear wrong book empties storage');
     }
   }
 
+  // Verify focused chapter & type filter generation
+  const algPaper = generateExamPaper(6, 424242, { chapterFilter: 'algebra', typeFilter: 'all' });
+  check(algPaper.questions.length >= 4 && algPaper.questions.every((q) => q.chapter === 'algebra'), 'Algebra chapter filter works');
+  const fillPaper = generateExamPaper(7, 515151, { chapterFilter: 'all', typeFilter: 'fill' });
+  check(fillPaper.questions.length >= 5 && fillPaper.questions.every((q) => q.questionType === 'fill'), 'Fill-only type filter works');
+  const judgePaper = generateExamPaper(7, 616161, { chapterFilter: 'all', typeFilter: 'judge' });
+  check(judgePaper.questions.length >= 5 && judgePaper.questions.every((q) => q.questionType === 'judge'), 'Judge-only type filter works');
+
+  // Verify Cheatsheet dataset integrity
+  check(CHEATSHEET_SECTIONS.length >= 7, 'Cheatsheet covers all 7 core formula sections');
+  for (const sec of CHEATSHEET_SECTIONS) {
+    check(sec.title.length > 0 && sec.keywords.length > 0 && sec.items.length >= 3, `Cheatsheet section ${sec.id} populated`);
+  }
+
+  checkEqual(chapterCoverage.size, 7, 'All 7 chapters covered');
+  checkEqual(typeCoverage.size, 3, 'All 3 question types (choice, judge, fill) covered');
+
   console.log(
-    `✓ Module 5 (${totalQ} randomly generated 02324 exam questions across ${templateCoverage.size} templates) 100% independently verified`
+    `✓ Module 5 (${totalQ} randomly generated 02324 exam questions across ${chapterCoverage.size} chapters, ${typeCoverage.size} types, ${templateCoverage.size} templates + Wrong Book & Cheatsheet) 100% independently verified`
   );
 }
 

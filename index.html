@@ -47,6 +47,10 @@
         </nav>
 
         <div class="header-actions">
+          <button type="button" class="btn btn-sm" id="btn-cheatsheet-open" aria-label="打开 02324 高频公式与定理速查" title="02324 考前公式定理速查 (Alt+F)">
+            <span aria-hidden="true">Σ</span>
+            <span>公式速查</span>
+          </button>
           <button type="button" class="btn btn-sm" id="btn-theme-toggle" aria-label="切换深色或浅色主题" title="切换极客深色 / 护眼浅色主题">
             <span id="theme-icon" aria-hidden="true">☀</span>
             <span id="theme-label">护眼浅色</span>
@@ -421,31 +425,57 @@
       </section>
 
       <!-- =================================================================
-           MODULE 5: Self-Study Exam (02324) Mock Exam Engine
+           MODULE 5: Self-Study Exam (02324) Mock Exam Engine & Wrong Book
            ================================================================= -->
       <section id="panel-exam" class="module-panel" role="tabpanel" aria-labelledby="tab-exam">
         <div class="module-toolbar no-print" id="exam-toolbar-bar">
           <div class="toolbar-group">
-            <label class="field-label">
-              试卷规格
-              <select class="select" id="exam-preset-size" aria-label="选择模考试卷题量">
-                <option value="12">快速测验（12 题 · 20 分钟）</option>
-                <option value="18" selected>标准全真（18 题 · 30 分钟）</option>
-                <option value="24">强化冲刺（24 题 · 45 分钟）</option>
-              </select>
-            </label>
-            <button type="button" class="btn btn-primary btn-sm" id="exam-btn-generate">生成全新随机试卷</button>
-          </div>
-          <div class="toolbar-group">
             <div class="segmented" role="group" aria-label="考场模式切换">
-              <button type="button" class="btn btn-mode is-active" id="exam-mode-online">在线限时模考</button>
-              <button type="button" class="btn btn-mode" id="exam-mode-print">A4 试卷打印模式</button>
+              <button type="button" class="btn btn-mode is-active" id="exam-mode-online">在线模考</button>
+              <button type="button" class="btn btn-mode" id="exam-mode-wrongbook">错题本 (<span id="exam-wb-count">0</span>)</button>
+              <button type="button" class="btn btn-mode" id="exam-mode-print">A4 打印</button>
             </div>
-            <label class="field-label" id="exam-print-ans-wrap" style="display:none">
-              <input type="checkbox" id="exam-print-with-answers" checked> 附带参考答案与解析
-            </label>
-            <button type="button" class="btn btn-primary btn-sm" id="exam-btn-do-print" style="display:none">打印 / 另存为 PDF</button>
+            <button type="button" class="btn btn-primary btn-sm" id="exam-btn-generate">生成新试卷</button>
           </div>
+          <details class="toolbar-extra" open>
+            <summary class="toolbar-extra-toggle">组卷筛选（题量 / 章节 / 题型）</summary>
+            <div class="toolbar-group">
+              <label class="field-label">
+                题量
+                <select class="select" id="exam-preset-size" aria-label="选择模考试卷题量">
+                  <option value="14">快速刷题（14 题 · 20 分）</option>
+                  <option value="21" selected>标准全真（21 题 · 35 分）</option>
+                  <option value="28">强化冲刺（28 题 · 50 分）</option>
+                </select>
+              </label>
+              <label class="field-label">
+                章节
+                <select class="select" id="exam-chapter-filter" aria-label="按章节专项组卷">
+                  <option value="all" selected>全部 7 章全真综合</option>
+                  <option value="logic">命题逻辑专项</option>
+                  <option value="predicate">谓词逻辑专项</option>
+                  <option value="set_relation">集合与二元关系专项</option>
+                  <option value="function">函数性质专项</option>
+                  <option value="poset">偏序集与哈斯图专项</option>
+                  <option value="graph">图论基础专项</option>
+                  <option value="algebra">代数系统专项</option>
+                </select>
+              </label>
+              <label class="field-label">
+                题型
+                <select class="select" id="exam-type-filter" aria-label="按题型筛选">
+                  <option value="all" selected>全题型（单选+判断+填空）</option>
+                  <option value="choice">仅单选题</option>
+                  <option value="judge">仅判断题</option>
+                  <option value="fill">仅填空计算题</option>
+                </select>
+              </label>
+              <label class="field-label" id="exam-print-ans-wrap" style="display:none">
+                <input type="checkbox" id="exam-print-with-answers" checked> 附带参考答案与解析
+              </label>
+              <button type="button" class="btn btn-primary btn-sm" id="exam-btn-do-print" style="display:none">打印 / 存为 PDF</button>
+            </div>
+          </details>
         </div>
 
         <!-- Online Timed Exam View -->
@@ -453,12 +483,12 @@
           <div class="exam-header-bar">
             <div class="toolbar-group">
               <span class="badge badge-accent" id="exam-paper-code">卷号：—</span>
-              <span class="badge" id="exam-progress-badge">已答 0 / 18</span>
+              <span class="badge" id="exam-progress-badge">已答 0 / 21</span>
             </div>
             <div class="toolbar-group">
-              <span class="exam-timer" id="exam-timer-display" aria-live="off">30:00</span>
+              <span class="exam-timer" id="exam-timer-display" aria-live="off">35:00</span>
               <button type="button" class="btn btn-primary btn-sm" id="exam-btn-submit">交卷并自动批改</button>
-              <button type="button" class="btn btn-sm" id="exam-btn-export-md" disabled>导出错题 Markdown</button>
+              <button type="button" class="btn btn-sm" id="exam-btn-export-md" disabled>导出错题 MD</button>
             </div>
           </div>
 
@@ -486,6 +516,9 @@
           <div id="exam-questions-host"></div>
         </div>
 
+        <!-- Local Wrong Book & Focused Practice View -->
+        <div id="exam-wrong-book-view" style="display:none"></div>
+
         <!-- A4 Print Sheet View -->
         <div id="exam-print-sheet" class="print-sheet" aria-label="A4 打印试卷预览"></div>
       </section>
@@ -494,10 +527,25 @@
     <footer class="app-footer">
       <div class="footer-inner">
         <span>DM-Lab Web · 纯前端零依赖离线运行（HTML5 + ES Modules + Canvas）</span>
-        <span>快捷键：<kbd class="mono">Alt+1~5</kbd> 切换实验模块 · 覆盖自考 02324 离散数学核心大纲</span>
+        <span>快捷键：<kbd class="mono">Alt+1~5</kbd> 切换模块 · <kbd class="mono">Alt+F</kbd> 公式速查 · 覆盖自考 02324 全部 7 章大纲</span>
       </div>
     </footer>
   </div>
+
+  <!-- Slide-Over 02324 Formula & Theorem Cheatsheet Drawer -->
+  <div class="cheatsheet-backdrop" id="cheatsheet-backdrop" aria-hidden="true"></div>
+  <aside class="cheatsheet-drawer" id="cheatsheet-drawer" role="dialog" aria-modal="true" aria-labelledby="cs-drawer-title" aria-hidden="true">
+    <div class="cs-header">
+      <h2 class="cs-title" id="cs-drawer-title">02324 考前公式与定理速查</h2>
+      <button type="button" class="btn btn-sm" id="btn-cheatsheet-close" aria-label="关闭公式速查">关闭 ✕</button>
+    </div>
+    <div class="cs-search-bar">
+      <label for="cs-search-input" class="sr-only">搜索公式、定理或关键词</label>
+      <input type="search" class="input" id="cs-search-input" placeholder="检索关键词：德摩根、哈夫曼、幺元、欧拉、格…" autocomplete="off">
+      <button type="button" class="btn btn-sm" id="cs-btn-expand-all">全部展开</button>
+    </div>
+    <div class="cs-body" id="cs-body-host"></div>
+  </aside>
 
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 

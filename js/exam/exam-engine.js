@@ -1,18 +1,60 @@
 /**
- * @fileoverview Mock Exam Grading, Chapter Analytics, and Wrong-Notes Markdown Exporter
+ * @fileoverview Mock Exam Grading (Choice / Judge / Fill-in-Blank),
+ * Chapter Analytics, and Wrong-Notes Markdown Exporter.
  * Zero DOM dependencies.
  */
 
 import { CHAPTERS, generateExamPaper } from './templates.js';
+import { normalizeFillAnswer } from './extra-templates.js';
 
-export { CHAPTERS, generateExamPaper };
+export { CHAPTERS, generateExamPaper, normalizeFillAnswer };
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 
 /**
- * Grade a submitted paper against user answers (Map or plain object mapping question.number -> optionIndex).
+ * Evaluate a single question against a raw user answer (option index for choice/judge, string for fill).
+ * @param {object} q
+ * @param {number|string|null|undefined} rawAnswer
+ * @returns {{ answered: boolean, isCorrect: boolean, userDisplay: string, rightDisplay: string }}
+ */
+export function checkSingleAnswer(q, rawAnswer) {
+  const qType = q.questionType || 'choice';
+
+  if (qType === 'fill') {
+    const str = rawAnswer !== undefined && rawAnswer !== null ? String(rawAnswer).trim() : '';
+    const answered = str.length > 0;
+    const norm = normalizeFillAnswer(str);
+    const accepted = q.acceptedAnswers || [normalizeFillAnswer(q.correctText)];
+    const isCorrect = answered && accepted.includes(norm);
+    return {
+      answered,
+      isCorrect,
+      userDisplay: answered ? str : '未作答',
+      rightDisplay: String(q.correctText),
+    };
+  }
+
+  // choice or judge
+  const answered = rawAnswer !== undefined && rawAnswer !== null && rawAnswer !== '';
+  const idx = answered ? Number(rawAnswer) : null;
+  const isCorrect = answered && idx === q.answerIndex;
+
+  let userDisplay = '未作答';
+  if (answered && q.options && q.options[idx] !== undefined) {
+    userDisplay = qType === 'judge' ? q.options[idx] : `${LETTERS[idx]}. ${q.options[idx]}`;
+  }
+  const rightDisplay =
+    qType === 'judge'
+      ? q.options[q.answerIndex]
+      : `${LETTERS[q.answerIndex]}. ${q.options[q.answerIndex]}`;
+
+  return { answered, isCorrect, userDisplay, rightDisplay };
+}
+
+/**
+ * Grade a submitted paper against user answers (mapping question.number -> optionIndex | text).
  * @param {object} paper
- * @param {Record<number, number>} userAnswers
+ * @param {Record<number, number|string>} userAnswers
  */
 export function gradeExam(paper, userAnswers) {
   let correctCount = 0;
@@ -21,28 +63,32 @@ export function gradeExam(paper, userAnswers) {
   );
 
   const items = paper.questions.map((q) => {
-    const picked = userAnswers[q.number];
-    const answered = picked !== undefined && picked !== null;
-    const isCorrect = answered && Number(picked) === q.answerIndex;
-    if (isCorrect) correctCount++;
+    const raw = userAnswers[q.number];
+    const check = checkSingleAnswer(q, raw);
+    if (check.isCorrect) correctCount++;
 
     const st = chapterStatsMap.get(q.chapter);
     if (st) {
       st.total++;
-      if (isCorrect) st.correct++;
+      if (check.isCorrect) st.correct++;
     }
 
     return {
       ...q,
-      userPick: answered ? Number(picked) : null,
-      isCorrect,
+      userPick: q.questionType === 'fill' ? (check.answered ? String(raw).trim() : '') : check.answered ? Number(raw) : null,
+      userDisplay: check.userDisplay,
+      rightDisplay: check.rightDisplay,
+      isCorrect: check.isCorrect,
     };
   });
 
-  const chapterStats = [...chapterStatsMap.values()].map((st) => ({
-    ...st,
-    accuracy: st.total > 0 ? Math.round((st.correct / st.total) * 100) : 0,
-  }));
+  // Only include chapters present in this paper for focused single-chapter practice, or all 7 for full mock
+  const chapterStats = [...chapterStatsMap.values()]
+    .filter((st) => st.total > 0 || paper.chapterFilter === 'all' || !paper.chapterFilter)
+    .map((st) => ({
+      ...st,
+      accuracy: st.total > 0 ? Math.round((st.correct / st.total) * 100) : 0,
+    }));
 
   const score = paper.totalQuestions > 0 ? Math.round((correctCount / paper.totalQuestions) * 100) : 0;
   const wrongItems = items.filter((it) => !it.isCorrect);
@@ -60,7 +106,52 @@ export function gradeExam(paper, userAnswers) {
 }
 
 /**
- * Generate a clean, structured Markdown wrong-notes file (`wrong_notes_web.md`).
+ * Format a single question item into Markdown lines (shared by exam report & wrong-book export).
+ * @param {object} item
+ * @param {number} indexNum
+ * @returns {string[]}
+ */
+export function formatQuestionMarkdown(item, indexNum) {
+  const lines = [];
+  const typeTag = item.typeLabel || '单选题';
+  const kTag = item.knowledgeTag ? ` · 考点：${item.knowledgeTag}` : '';
+  lines.push(`### 第 ${indexNum} 题 [${item.chapterName} · ${typeTag}${kTag}]`);
+  lines.push('');
+  lines.push(`**题干**：${item.stem.replace(/\n/g, '  \n')}`);
+  lines.push('');
+
+  if (item.questionType === 'choice' && Array.isArray(item.options)) {
+    item.options.forEach((opt, idx) => {
+      lines.push(`- ${LETTERS[idx]}. ${opt}`);
+    });
+    lines.push('');
+  } else if (item.questionType === 'judge' && Array.isArray(item.options)) {
+    lines.push(`- 选项：${item.options.join(' / ')}`);
+    lines.push('');
+  }
+
+  const userLabel = item.userDisplay || item.userLastAnswer || '未作答';
+  const rightLabel =
+    item.rightDisplay ||
+    (item.questionType === 'choice' && item.options?.[item.answerIndex]
+      ? `${LETTERS[item.answerIndex]}. ${item.options[item.answerIndex]}`
+      : item.correctText);
+
+  lines.push(`- **你的作答**：${userLabel}`);
+  lines.push(`- **正确答案**：**${rightLabel}**`);
+  if (item.wrongCount && item.wrongCount > 1) {
+    lines.push(`- **累计答错次数**：${item.wrongCount} 次`);
+  }
+  lines.push('');
+  lines.push(`> **分步解析**：${item.explanation.replace(/\n/g, '\n> ')}`);
+  lines.push('');
+  lines.push('---');
+  lines.push('');
+  return lines;
+}
+
+/**
+ * Generate a clean, structured Markdown wrong-notes file (`wrong_notes_web.md`) from a graded exam.
  * @param {object} gradeResult - output of gradeExam
  * @returns {string}
  */
@@ -91,29 +182,9 @@ export function buildWrongNotesMarkdown(gradeResult) {
   lines.push(`## 错题精析（共 ${gradeResult.wrongItems.length} 题）`);
   lines.push('');
 
-  for (const item of gradeResult.wrongItems) {
-    const userLabel =
-      item.userPick !== null
-        ? `${LETTERS[item.userPick]}. ${item.options[item.userPick]}`
-        : '未作答';
-    const rightLabel = `${LETTERS[item.answerIndex]}. ${item.options[item.answerIndex]}`;
-
-    lines.push(`### 第 ${item.number} 题 [${item.chapterName}]`);
-    lines.push('');
-    lines.push(`**题干**：${item.stem.replace(/\n/g, '  \n')}`);
-    lines.push('');
-    item.options.forEach((opt, idx) => {
-      lines.push(`- ${LETTERS[idx]}. ${opt}`);
-    });
-    lines.push('');
-    lines.push(`- **你的作答**：${userLabel}`);
-    lines.push(`- **正确答案**：**${rightLabel}**`);
-    lines.push('');
-    lines.push(`> **严谨解析**：${item.explanation.replace(/\n/g, '\n> ')}`);
-    lines.push('');
-    lines.push('---');
-    lines.push('');
-  }
+  gradeResult.wrongItems.forEach((item) => {
+    lines.push(...formatQuestionMarkdown(item, item.number));
+  });
 
   return lines.join('\n');
 }

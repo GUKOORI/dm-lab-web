@@ -94,9 +94,12 @@
   .app-header,
   .app-footer,
   .toast-container,
+  .cheatsheet-backdrop,
+  .cheatsheet-drawer,
   .no-print,
   .module-panel:not(#panel-exam),
   #exam-online-view,
+  #exam-wrong-book-view,
   #exam-toolbar-bar {
     display: none !important;
   }

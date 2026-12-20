@@ -9,6 +9,7 @@ import { initRelationModule } from './ui/relation-ui.js';
 import { initLogicModule } from './ui/logic-ui.js';
 import { initGraphModule } from './ui/graph-ui.js';
 import { initExamModule } from './ui/exam-ui.js';
+import { initCheatsheetDrawer } from './ui/cheatsheet-ui.js';
 
 const THEME_STORAGE_KEY = 'dmlab_web_theme';
 
@@ -52,6 +53,8 @@ function initTheme(onThemeChanged) {
 }
 
 function bootstrap() {
+  initCheatsheetDrawer();
+
   const controllers = {
     poset: initPosetModule(),
     relation: initRelationModule(),
