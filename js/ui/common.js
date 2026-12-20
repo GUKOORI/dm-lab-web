@@ -194,12 +194,12 @@ export class StepPlayer {
  */
 export function renderChapterBarChart(hostEl, stats) {
   const rowH = 34;
-  const padTop = 14;
-  const labelW = 128;
-  const barMaxW = 360;
-  const rightPad = 95;
+  const padTop = 12;
+  const labelW = 104;
+  const barMaxW = 200;
+  const rightPad = 82;
   const width = labelW + barMaxW + rightPad;
-  const height = padTop + stats.length * rowH + 10;
+  const height = padTop + stats.length * rowH + 8;
 
   const rowsSvg = stats
     .map((st, idx) => {
@@ -213,10 +213,10 @@ export function renderChapterBarChart(hostEl, stats) {
           : 'var(--status-danger)';
       return `
         <g transform="translate(0, ${y})">
-          <text x="${labelW - 10}" y="16" text-anchor="end" fill="var(--text-primary)" font-size="12.5" font-weight="500">${escapeHtml(st.name)}</text>
+          <text x="${labelW - 8}" y="16" text-anchor="end" fill="var(--text-primary)" font-size="12.5" font-weight="500">${escapeHtml(st.name)}</text>
           <rect x="${labelW}" y="4" width="${barMaxW}" height="16" rx="4" fill="var(--bg-surface-alt)" stroke="var(--border-subtle)" />
           <rect x="${labelW}" y="4" width="${Math.max(barW, st.accuracy > 0 ? 4 : 0)}" height="16" rx="4" fill="${fillVar}" />
-          <text x="${labelW + barMaxW + 10}" y="16" fill="var(--text-secondary)" font-family="var(--font-mono)" font-size="12">${st.accuracy}% (${st.correct}/${st.total})</text>
+          <text x="${labelW + barMaxW + 8}" y="16" fill="var(--text-secondary)" font-family="var(--font-mono)" font-size="12">${st.accuracy}% (${st.correct}/${st.total})</text>
         </g>
       `;
     })

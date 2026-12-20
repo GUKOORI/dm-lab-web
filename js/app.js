@@ -105,6 +105,18 @@ function bootstrap() {
     }
   });
 
+  // Collapse secondary toolbar drawers by default on mobile phones to keep canvas + results visible
+  const mobileMQ = window.matchMedia('(max-width: 720px)');
+  const syncExtraToolbars = (isMobile) => {
+    document.querySelectorAll('details.toolbar-extra').forEach((el) => {
+      el.open = !isMobile;
+    });
+  };
+  syncExtraToolbars(mobileMQ.matches);
+  if (typeof mobileMQ.addEventListener === 'function') {
+    mobileMQ.addEventListener('change', (e) => syncExtraToolbars(e.matches));
+  }
+
   // Trigger initial Canvas resize on active first tab
   requestAnimationFrame(() => controllers.poset.onShow());
 }

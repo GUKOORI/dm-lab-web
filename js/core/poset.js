@@ -339,23 +339,38 @@ export function layoutHasse(nodes, hasseResult, width, height, padding = 56) {
     }
   }
 
-  const usableW = Math.max(width - padding * 2, 120);
-  const usableH = Math.max(height - padding * 2, 120);
+  const pad =
+    typeof padding === 'number'
+      ? {
+          top: Math.max(padding, 48),
+          bottom: Math.max(padding, 60),
+          left: Math.min(padding, Math.max(32, Math.floor(width * 0.09))),
+          right: Math.min(padding, Math.max(32, Math.floor(width * 0.09))),
+        }
+      : {
+          top: padding.top ?? 52,
+          bottom: padding.bottom ?? 60,
+          left: padding.left ?? 36,
+          right: padding.right ?? 36,
+        };
+
+  const usableW = Math.max(width - pad.left - pad.right, 80);
+  const usableH = Math.max(height - pad.top - pad.bottom, 80);
 
   for (let lv = 0; lv <= maxLevel; lv++) {
     const bucket = buckets[lv];
-    // level 0 at bottom (height - padding), maxLevel at top (padding)
+    // level 0 at bottom (height - pad.bottom), maxLevel at top (pad.top)
     const y =
       maxLevel === 0
-        ? height / 2
-        : height - padding - (lv / maxLevel) * usableH;
+        ? pad.top + usableH / 2
+        : height - pad.bottom - (lv / maxLevel) * usableH;
 
     const count = bucket.length;
     for (let i = 0; i < count; i++) {
       const x =
         count === 1
           ? width / 2
-          : padding + ((i + 0.5) / count) * usableW;
+          : pad.left + ((i + 0.5) / count) * usableW;
       positions.set(bucket[i], { x, y });
     }
   }

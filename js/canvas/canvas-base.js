@@ -38,18 +38,142 @@ export function getCanvasTheme() {
 
 /**
  * Clamp a coordinate pair safely inside the visible canvas viewport.
+ * Supports either a uniform numeric margin or asymmetric { top, bottom, left, right }.
+ *
  * @param {number} x
  * @param {number} y
  * @param {number} width
  * @param {number} height
- * @param {number} [margin=28]
+ * @param {number | {top?: number, bottom?: number, left?: number, right?: number}} [margin=28]
  */
 export function clampToCanvas(x, y, width, height, margin = 28) {
-  const safeW = Math.max(width, margin * 2 + 10);
-  const safeH = Math.max(height, margin * 2 + 10);
+  const m =
+    typeof margin === 'number'
+      ? { top: margin, bottom: margin, left: margin, right: margin }
+      : {
+          top: margin.top ?? 40,
+          bottom: margin.bottom ?? 54,
+          left: margin.left ?? 34,
+          right: margin.right ?? 34,
+        };
+
+  const minX = Math.min(m.left, width / 2);
+  const maxX = Math.max(minX, width - m.right);
+  const minY = Math.min(m.top, height / 2);
+  const maxY = Math.max(minY, height - m.bottom);
+
   return {
-    x: Math.max(margin, Math.min(safeW - margin, x)),
-    y: Math.max(margin, Math.min(safeH - margin, y)),
+    x: Math.max(minX, Math.min(maxX, x)),
+    y: Math.max(minY, Math.min(maxY, y)),
+  };
+}
+
+/**
+ * Smart touch-scroll manager for interactive mobile canvases.
+ * - Default (unlocked): allows native browser vertical page scrolling (`touch-action: pan-y`)
+ *   when touching blank canvas areas, and intercepts scrolling ONLY when a touch starts on
+ *   an active drag target (e.g. a node).
+ * - Injects a lightweight corner toggle button ("空白可滚屏" / "画布已锁定") as a fallback.
+ *
+ * @param {HTMLCanvasElement} canvas
+ * @param {HiDPICanvas} hidpi
+ * @param {(x: number, y: number) => boolean} shouldInterceptAt
+ * @returns {{ isLocked: () => boolean, setLocked: (v: boolean) => void }}
+ */
+export function attachCanvasScrollControl(canvas, hidpi, shouldInterceptAt) {
+  const stageEl = canvas.parentElement;
+  let locked = false;
+  let interceptingTouch = false;
+
+  // Create corner toggle button inside .canvas-stage
+  let toggleBtn = null;
+  if (stageEl) {
+    toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'canvas-scroll-toggle';
+    toggleBtn.setAttribute('aria-pressed', 'false');
+    toggleBtn.title = '默认空白处可上下滚屏；点击可锁定画布专注拖拽绘制';
+    stageEl.appendChild(toggleBtn);
+  }
+
+  function syncState() {
+    if (stageEl) stageEl.classList.toggle('is-scroll-locked', locked);
+    canvas.style.touchAction = locked ? 'none' : 'pan-y';
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-pressed', String(locked));
+      toggleBtn.classList.toggle('is-locked', locked);
+      toggleBtn.textContent = locked ? '画布已锁定' : '允许滚屏';
+    }
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', (evt) => {
+      evt.stopPropagation();
+      locked = !locked;
+      syncState();
+    });
+  }
+
+  syncState();
+
+  const getTouchPos = (touch) => {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: touch.clientX - rect.left,
+      y: touch.clientY - rect.top,
+    };
+  };
+
+  canvas.addEventListener(
+    'touchstart',
+    (evt) => {
+      if (evt.touches.length !== 1) {
+        interceptingTouch = false;
+        return;
+      }
+      if (locked) {
+        interceptingTouch = true;
+        evt.preventDefault();
+        return;
+      }
+      const pos = getTouchPos(evt.touches[0]);
+      if (shouldInterceptAt(pos.x, pos.y)) {
+        interceptingTouch = true;
+        canvas.style.touchAction = 'none';
+        evt.preventDefault();
+      } else {
+        interceptingTouch = false;
+        canvas.style.touchAction = 'pan-y';
+      }
+    },
+    { passive: false }
+  );
+
+  canvas.addEventListener(
+    'touchmove',
+    (evt) => {
+      if (locked || interceptingTouch) {
+        evt.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+
+  const releaseTouch = () => {
+    interceptingTouch = false;
+    if (!locked) {
+      canvas.style.touchAction = 'pan-y';
+    }
+  };
+  canvas.addEventListener('touchend', releaseTouch, { passive: true });
+  canvas.addEventListener('touchcancel', releaseTouch, { passive: true });
+
+  return {
+    isLocked: () => locked,
+    setLocked(v) {
+      locked = Boolean(v);
+      syncState();
+    },
   };
 }
 

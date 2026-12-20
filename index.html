@@ -63,13 +63,6 @@
       <section id="panel-poset" class="module-panel is-active" role="tabpanel" aria-labelledby="tab-poset">
         <div class="module-toolbar">
           <div class="toolbar-group">
-            <div class="segmented" role="group" aria-label="画布交互模式">
-              <button type="button" class="btn btn-mode is-active" data-poset-mode="select" id="poset-mode-select">点选子集 B / 拖拽</button>
-              <button type="button" class="btn btn-mode" data-poset-mode="addNode" id="poset-mode-add">点击加点</button>
-              <button type="button" class="btn btn-mode" data-poset-mode="addEdge" id="poset-mode-edge">拖拽连线 (a≤b)</button>
-              <button type="button" class="btn btn-mode" data-poset-mode="delete" id="poset-mode-delete">点击删除</button>
-            </div>
-            <span class="toolbar-divider" aria-hidden="true"></span>
             <label class="field-label">
               预设偏序集
               <select class="select" id="poset-preset-select" aria-label="选择偏序集预设">
@@ -82,13 +75,23 @@
                 <option value="nonlattice_fork">分叉非格 (无上界)</option>
               </select>
             </label>
-          </div>
-          <div class="toolbar-group">
             <button type="button" class="btn btn-primary btn-sm" id="poset-btn-hasse">生成标准哈斯图</button>
-            <button type="button" class="btn btn-sm" id="poset-btn-toggle-raw" aria-pressed="false">显示冗余边</button>
-            <button type="button" class="btn btn-sm" id="poset-btn-clear-subset">清空子集 B</button>
-            <button type="button" class="btn btn-danger btn-sm" id="poset-btn-clear">清空画布</button>
           </div>
+          <details class="toolbar-extra" open>
+            <summary class="toolbar-extra-toggle">编辑模式与更多操作</summary>
+            <div class="toolbar-group">
+              <div class="segmented" role="group" aria-label="画布交互模式">
+                <button type="button" class="btn btn-mode is-active" data-poset-mode="select" id="poset-mode-select">点选子集 B / 拖拽</button>
+                <button type="button" class="btn btn-mode" data-poset-mode="addNode" id="poset-mode-add">点击加点</button>
+                <button type="button" class="btn btn-mode" data-poset-mode="addEdge" id="poset-mode-edge">拖拽连线 (a≤b)</button>
+                <button type="button" class="btn btn-mode" data-poset-mode="delete" id="poset-mode-delete">点击删除</button>
+              </div>
+              <span class="toolbar-divider" aria-hidden="true"></span>
+              <button type="button" class="btn btn-sm" id="poset-btn-toggle-raw" aria-pressed="false">显示冗余边</button>
+              <button type="button" class="btn btn-sm" id="poset-btn-clear-subset">清空子集 B</button>
+              <button type="button" class="btn btn-danger btn-sm" id="poset-btn-clear">清空画布</button>
+            </div>
+          </details>
         </div>
 
         <div class="lab-grid">
@@ -323,23 +326,6 @@
       <section id="panel-graph" class="module-panel" role="tabpanel" aria-labelledby="tab-graph">
         <div class="module-toolbar">
           <div class="toolbar-group">
-            <div class="segmented" role="group" aria-label="图画布工具">
-              <button type="button" class="btn btn-mode is-active" data-graph-mode="move" id="graph-mode-move">拖拽 / 改权</button>
-              <button type="button" class="btn btn-mode" data-graph-mode="addNode" id="graph-mode-add">加顶点</button>
-              <button type="button" class="btn btn-mode" data-graph-mode="addEdge" id="graph-mode-edge">连边</button>
-              <button type="button" class="btn btn-mode" data-graph-mode="delete" id="graph-mode-delete">删除</button>
-            </div>
-            <span class="toolbar-divider" aria-hidden="true"></span>
-            <div class="segmented" role="group" aria-label="图类型">
-              <button type="button" class="btn btn-mode is-active" id="graph-type-undirected">无向图</button>
-              <button type="button" class="btn btn-mode" id="graph-type-directed">有向图</button>
-            </div>
-            <label class="field-label">
-              默认边权
-              <input type="number" class="input input-mono" id="graph-default-weight" value="3" min="0" max="999" style="width:68px">
-            </label>
-          </div>
-          <div class="toolbar-group">
             <label class="field-label">
               经典图例
               <select class="select" id="graph-preset-select" aria-label="选择图论经典预设">
@@ -353,8 +339,28 @@
                 <option value="directed_dijkstra">有向加权图（Dijkstra）</option>
               </select>
             </label>
-            <button type="button" class="btn btn-danger btn-sm" id="graph-btn-clear">清空</button>
+            <div class="segmented" role="group" aria-label="图类型">
+              <button type="button" class="btn btn-mode is-active" id="graph-type-undirected">无向图</button>
+              <button type="button" class="btn btn-mode" id="graph-type-directed">有向图</button>
+            </div>
           </div>
+          <details class="toolbar-extra" open>
+            <summary class="toolbar-extra-toggle">画图工具与边权设置</summary>
+            <div class="toolbar-group">
+              <div class="segmented" role="group" aria-label="图画布工具">
+                <button type="button" class="btn btn-mode is-active" data-graph-mode="move" id="graph-mode-move">拖拽 / 改权</button>
+                <button type="button" class="btn btn-mode" data-graph-mode="addNode" id="graph-mode-add">加顶点</button>
+                <button type="button" class="btn btn-mode" data-graph-mode="addEdge" id="graph-mode-edge">连边</button>
+                <button type="button" class="btn btn-mode" data-graph-mode="delete" id="graph-mode-delete">删除</button>
+              </div>
+              <span class="toolbar-divider" aria-hidden="true"></span>
+              <label class="field-label">
+                默认边权
+                <input type="number" class="input input-mono" id="graph-default-weight" value="3" min="0" max="999" style="width:68px">
+              </label>
+              <button type="button" class="btn btn-danger btn-sm" id="graph-btn-clear">清空</button>
+            </div>
+          </details>
         </div>
 
         <div class="lab-grid">

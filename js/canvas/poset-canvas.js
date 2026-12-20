@@ -1,11 +1,13 @@
 /**
  * @fileoverview Interactive Hasse Diagram & Poset Canvas Renderer
- * Supports clicking to add nodes, dragging to connect a<=b edges, dragging nodes
- * within clamped boundaries, deleting nodes/edges, and subset B + LUB/GLB highlights.
+ * Supports clicking/tapping to add nodes, dragging to connect a<=b edges, dragging nodes
+ * within asymmetric label-safe boundaries, smart touch-scroll (pan-y on blank space,
+ * drag-lock on nodes), deleting nodes/edges, and subset B + LUB/GLB highlights.
  */
 
 import {
   HiDPICanvas,
+  attachCanvasScrollControl,
   getCanvasTheme,
   clampToCanvas,
   drawEdge,
@@ -14,7 +16,7 @@ import {
   pointToSegmentDist,
 } from './canvas-base.js';
 
-const NODE_RADIUS = 21;
+const BASE_NODE_RADIUS = 21;
 
 export class PosetCanvas {
   /**
@@ -39,6 +41,7 @@ export class PosetCanvas {
     this.dragMoved = false;
     this.dragOffset = { x: 0, y: 0 };
     this.edgeDraftFrom = null;
+    this.tapStart = null;
     this.pointerPos = { x: 0, y: 0 };
 
     this.hidpi = new HiDPICanvas(canvas, (w, h) => {
@@ -46,7 +49,27 @@ export class PosetCanvas {
       this.render();
     });
 
+    this.scrollControl = attachCanvasScrollControl(canvas, this.hidpi, (x, y) => {
+      if (this.mode !== 'select' && this.mode !== 'addEdge') return false;
+      return Boolean(this._findNodeAt(x, y, 12));
+    });
+
     this._bindEvents(canvas);
+  }
+
+  _getNodeRadius() {
+    return this.hidpi.width < 460 ? 18 : BASE_NODE_RADIUS;
+  }
+
+  _getSafeMargins() {
+    const r = this._getNodeRadius();
+    const narrow = this.hidpi.width < 460;
+    return {
+      top: Math.max(50, r + 28),
+      bottom: Math.max(58, r + 38),
+      left: narrow ? r + 14 : r + 18,
+      right: narrow ? r + 14 : r + 18,
+    };
   }
 
   getSize() {
@@ -63,6 +86,7 @@ export class PosetCanvas {
     this.mode = mode;
     this.edgeDraftFrom = null;
     this.dragNode = null;
+    this.tapStart = null;
     this.render();
   }
 
@@ -78,18 +102,20 @@ export class PosetCanvas {
   }
 
   _clampAllNodes(w, h) {
+    const margins = this._getSafeMargins();
     for (const n of this.state.nodes) {
       if (typeof n.x !== 'number' || typeof n.y !== 'number') continue;
-      const clamped = clampToCanvas(n.x, n.y, w, h, NODE_RADIUS + 14);
+      const clamped = clampToCanvas(n.x, n.y, w, h, margins);
       n.x = clamped.x;
       n.y = clamped.y;
     }
   }
 
-  _findNodeAt(x, y) {
+  _findNodeAt(x, y, extraSlop = 5) {
+    const r = this._getNodeRadius();
     for (let i = this.state.nodes.length - 1; i >= 0; i--) {
       const n = this.state.nodes[i];
-      if (Math.hypot(x - n.x, y - n.y) <= NODE_RADIUS + 4) {
+      if (Math.hypot(x - n.x, y - n.y) <= r + extraSlop) {
         return n;
       }
     }
@@ -97,6 +123,7 @@ export class PosetCanvas {
   }
 
   _findEdgeAt(x, y) {
+    const r = this._getNodeRadius();
     const nodeMap = new Map(this.state.nodes.map((n) => [n.id, n]));
     const edgesToTest =
       this.state.hasse?.valid && !this.showRawRedundant
@@ -109,9 +136,9 @@ export class PosetCanvas {
       if (!u || !v) continue;
       if (u.id === v.id) {
         const cx = u.x;
-        const cy = u.y - (NODE_RADIUS + 13);
-        if (Math.abs(Math.hypot(x - cx, y - cy) - 16) < 8) return e;
-      } else if (pointToSegmentDist(x, y, u.x, u.y, v.x, v.y) <= 9) {
+        const cy = u.y - (r + 13);
+        if (Math.abs(Math.hypot(x - cx, y - cy) - 16) < 10) return e;
+      } else if (pointToSegmentDist(x, y, u.x, u.y, v.x, v.y) <= 12) {
         return e;
       }
     }
@@ -121,43 +148,37 @@ export class PosetCanvas {
   _bindEvents(canvas) {
     canvas.addEventListener('pointerdown', (evt) => {
       if (evt.button !== 0 && evt.pointerType === 'mouse') return;
-      try {
-        canvas.setPointerCapture(evt.pointerId);
-      } catch {
-        // Ignore on synthetic events
-      }
       const pos = this.hidpi.getPointerPos(evt);
       this.pointerPos = pos;
-      const hitNode = this._findNodeAt(pos.x, pos.y);
+      const hitSlop = evt.pointerType === 'touch' ? 12 : 5;
+      const hitNode = this._findNodeAt(pos.x, pos.y, hitSlop);
 
-      if (this.mode === 'addNode') {
-        if (!hitNode) {
-          const clamped = clampToCanvas(pos.x, pos.y, this.hidpi.width, this.hidpi.height, NODE_RADIUS + 14);
-          this.callbacks.onAddNode?.(clamped.x, clamped.y);
-        }
-        return;
-      }
-
-      if (this.mode === 'delete') {
-        if (hitNode) {
-          this.callbacks.onDeleteNode?.(hitNode.id);
-        } else {
-          const hitEdge = this._findEdgeAt(pos.x, pos.y);
-          if (hitEdge) this.callbacks.onDeleteEdge?.(hitEdge.from, hitEdge.to);
-        }
+      if (this.mode === 'addNode' || this.mode === 'delete') {
+        // Defer to pointerup so vertical scroll swipes on mobile never trigger stray taps
+        this.tapStart = { x: pos.x, y: pos.y, pointerType: evt.pointerType };
         return;
       }
 
       if (this.mode === 'addEdge') {
         if (hitNode) {
+          try {
+            canvas.setPointerCapture(evt.pointerId);
+          } catch {
+            // Ignore on synthetic events
+          }
           this.edgeDraftFrom = hitNode;
           this.render();
         }
         return;
       }
 
-      // select mode: drag or click to toggle subset B
+      // select mode: drag or tap node to toggle subset B (only capture when hitting a node)
       if (hitNode) {
+        try {
+          canvas.setPointerCapture(evt.pointerId);
+        } catch {
+          // Ignore on synthetic events
+        }
         this.dragNode = hitNode;
         this.dragMoved = false;
         this.dragOffset = { x: pos.x - hitNode.x, y: pos.y - hitNode.y };
@@ -171,10 +192,11 @@ export class PosetCanvas {
       if (this.dragNode) {
         const nx = pos.x - this.dragOffset.x;
         const ny = pos.y - this.dragOffset.y;
-        if (Math.hypot(nx - this.dragNode.x, ny - this.dragNode.y) > 3) {
+        const moveThreshold = evt.pointerType === 'touch' ? 6 : 3;
+        if (Math.hypot(nx - this.dragNode.x, ny - this.dragNode.y) > moveThreshold) {
           this.dragMoved = true;
         }
-        const clamped = clampToCanvas(nx, ny, this.hidpi.width, this.hidpi.height, NODE_RADIUS + 14);
+        const clamped = clampToCanvas(nx, ny, this.hidpi.width, this.hidpi.height, this._getSafeMargins());
         this.dragNode.x = clamped.x;
         this.dragNode.y = clamped.y;
         this.render();
@@ -185,6 +207,28 @@ export class PosetCanvas {
 
     canvas.addEventListener('pointerup', (evt) => {
       const pos = this.hidpi.getPointerPos(evt);
+      const hitSlop = evt.pointerType === 'touch' ? 12 : 5;
+
+      if (this.tapStart) {
+        const start = this.tapStart;
+        this.tapStart = null;
+        if (Math.hypot(pos.x - start.x, pos.y - start.y) <= 10) {
+          const hitNode = this._findNodeAt(pos.x, pos.y, hitSlop);
+          if (this.mode === 'addNode' && !hitNode) {
+            const clamped = clampToCanvas(pos.x, pos.y, this.hidpi.width, this.hidpi.height, this._getSafeMargins());
+            this.callbacks.onAddNode?.(clamped.x, clamped.y);
+          } else if (this.mode === 'delete') {
+            if (hitNode) {
+              this.callbacks.onDeleteNode?.(hitNode.id);
+            } else {
+              const hitEdge = this._findEdgeAt(pos.x, pos.y);
+              if (hitEdge) this.callbacks.onDeleteEdge?.(hitEdge.from, hitEdge.to);
+            }
+          }
+        }
+        return;
+      }
+
       if (this.dragNode) {
         const clicked = this.dragNode;
         const wasMoved = this.dragMoved;
@@ -194,7 +238,7 @@ export class PosetCanvas {
           this.callbacks.onToggleSubset?.(clicked.id);
         }
       } else if (this.edgeDraftFrom) {
-        const target = this._findNodeAt(pos.x, pos.y);
+        const target = this._findNodeAt(pos.x, pos.y, hitSlop);
         const fromNode = this.edgeDraftFrom;
         this.edgeDraftFrom = null;
         if (target) {
@@ -205,6 +249,7 @@ export class PosetCanvas {
     });
 
     const resetDrag = () => {
+      this.tapStart = null;
       if (this.dragNode || this.edgeDraftFrom) {
         this.dragNode = null;
         this.dragMoved = false;
@@ -220,15 +265,16 @@ export class PosetCanvas {
     const theme = getCanvasTheme();
     this.hidpi.clear(theme);
     const ctx = this.hidpi.ctx;
+    const nodeR = this._getNodeRadius();
     const { nodes, rawEdges, hasse, subsetIds, subsetAnalysis } = this.state;
     const nodeMap = new Map(nodes.map((n) => [n.id, n]));
 
     if (nodes.length === 0) {
       ctx.save();
-      ctx.font = `500 14px ${theme.fontSans}`;
+      ctx.font = `500 13px ${theme.fontSans}`;
       ctx.fillStyle = theme.textMuted;
       ctx.textAlign = 'center';
-      ctx.fillText('画布为空：请选择上方预设，或切换「点击加点」自由构造偏序集', this.hidpi.width / 2, this.hidpi.height / 2);
+      ctx.fillText('画布为空：请选择预设或切换「点击加点」构造偏序集', this.hidpi.width / 2, this.hidpi.height / 2);
       ctx.restore();
       return;
     }
@@ -248,7 +294,7 @@ export class PosetCanvas {
         const inCycle = cyclePairs.has(`${e.from}->${e.to}`);
         if (u.id === v.id) {
           drawSelfLoop(ctx, u.x, u.y, {
-            nodeR: NODE_RADIUS,
+            nodeR,
             color: theme.edge,
             lineWidth: 1.5,
             dashed: true,
@@ -257,7 +303,7 @@ export class PosetCanvas {
           drawEdge(ctx, u.x, u.y, v.x, v.y, {
             directed: true,
             curve: cyclePairs.has(`${e.to}->${e.from}`) ? 24 : 0,
-            nodeR: NODE_RADIUS,
+            nodeR,
             color: inCycle ? theme.edgeDanger : theme.edge,
             lineWidth: inCycle ? 2.8 : 1.8,
           });
@@ -269,7 +315,7 @@ export class PosetCanvas {
           const u = nodeMap.get(e.from);
           if (!u) continue;
           drawSelfLoop(ctx, u.x, u.y, {
-            nodeR: NODE_RADIUS,
+            nodeR,
             color: theme.textMuted,
             lineWidth: 1.2,
             dashed: true,
@@ -282,7 +328,7 @@ export class PosetCanvas {
           drawEdge(ctx, u.x, u.y, v.x, v.y, {
             directed: false,
             curve: 22,
-            nodeR: NODE_RADIUS,
+            nodeR,
             color: theme.textMuted,
             lineWidth: 1.2,
             dashed: true,
@@ -298,7 +344,7 @@ export class PosetCanvas {
         const bothInB = subsetIds.has(e.from) && subsetIds.has(e.to);
         drawEdge(ctx, u.x, u.y, v.x, v.y, {
           directed: false,
-          nodeR: NODE_RADIUS,
+          nodeR,
           color: bothInB ? theme.edgeActive : theme.edge,
           lineWidth: bothInB ? 2.8 : 2,
         });
@@ -309,7 +355,7 @@ export class PosetCanvas {
     if (this.edgeDraftFrom) {
       drawEdge(ctx, this.edgeDraftFrom.x, this.edgeDraftFrom.y, this.pointerPos.x, this.pointerPos.y, {
         directed: true,
-        nodeR: NODE_RADIUS,
+        nodeR,
         color: theme.accent,
         lineWidth: 2,
         dashed: true,
@@ -360,7 +406,7 @@ export class PosetCanvas {
       }
 
       drawNode(ctx, n.x, n.y, n.label, {
-        radius: NODE_RADIUS,
+        radius: nodeR,
         fill,
         stroke,
         strokeWidth,

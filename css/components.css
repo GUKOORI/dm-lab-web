@@ -203,12 +203,12 @@
 /* Key-Value Metric Grid */
 .kv-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 0.55rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr));
+  gap: 0.5rem;
 }
 
 .kv-item {
-  padding: 0.55rem 0.7rem;
+  padding: 0.5rem 0.68rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface-alt);
@@ -218,12 +218,12 @@
 .kv-label {
   font-size: 0.75rem;
   color: var(--text-muted);
-  margin-bottom: 0.2rem;
+  margin-bottom: 0.18rem;
 }
 
 .kv-value {
   font-family: var(--font-mono);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 600;
   color: var(--text-primary);
   word-break: break-word;
@@ -238,15 +238,21 @@
 
 .prop-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.65rem;
-  padding: 0.5rem 0.7rem;
+  gap: 0.5rem;
+  padding: 0.55rem 0.72rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface-alt);
   cursor: pointer;
   transition: border-color var(--ease-fast), background-color var(--ease-fast);
+}
+
+.prop-row > div {
+  min-width: 0;
+  flex: 1 1 180px;
 }
 
 .prop-row:hover {
@@ -778,33 +784,89 @@
 @media (max-width: 600px) {
   .segmented {
     flex-wrap: wrap;
+    width: 100%;
     max-width: 100%;
   }
 
   .segmented .btn {
     flex: 1 1 auto;
-    padding: 0.34rem 0.52rem;
-    font-size: 0.79rem;
+    padding: 0.4rem 0.55rem;
+    font-size: 0.8rem;
+    min-height: 36px;
+  }
+
+  .btn,
+  .btn-sm {
+    min-height: 36px;
   }
 
   .field-label {
     flex-wrap: wrap;
+    width: 100%;
     max-width: 100%;
   }
 
   .select,
   .input {
     max-width: 100%;
+    font-size: 16px;
+    min-height: 38px;
+  }
+
+  .field-label .select {
+    flex: 1 1 160px;
+  }
+
+  .matrix-scroll,
+  .table-scroll {
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
   }
 
   .matrix-cell {
-    width: 34px;
-    height: 34px;
-    font-size: 0.85rem;
+    width: 38px;
+    height: 38px;
+    font-size: 0.88rem;
+  }
+
+  .sym-btn {
+    min-height: 36px;
+    padding: 0.34rem 0.65rem;
+    font-size: 0.84rem;
+  }
+
+  .node-chip {
+    min-height: 34px;
+    padding: 0.28rem 0.68rem;
+    font-size: 0.84rem;
+  }
+
+  .q-nav-btn {
+    width: 38px;
+    height: 36px;
+    font-size: 0.84rem;
+  }
+
+  .nf-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .exam-header-bar {
+    padding: 0.6rem 0.7rem;
+    gap: 0.55rem;
+  }
+
+  .exam-question-card {
+    padding: 0.8rem 0.85rem;
   }
 
   .exam-options {
     grid-template-columns: 1fr;
+  }
+
+  .exam-option {
+    padding: 0.7rem 0.8rem;
+    min-height: 44px;
   }
 
   .print-sheet.is-preview {

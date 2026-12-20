@@ -829,8 +829,13 @@ export function runKruskal(graph) {
  * @param {number} height
  */
 export function getGraphPreset(key, width = 760, height = 500) {
-  const px = (rx) => Math.round(60 + rx * Math.max(width - 120, 200));
-  const py = (ry) => Math.round(60 + ry * Math.max(height - 120, 200));
+  const padX = Math.max(34, Math.min(56, Math.round(width * 0.1)));
+  const padTop = 48;
+  const padBottom = 58;
+  const usableW = Math.max(width - padX * 2, 80);
+  const usableH = Math.max(height - padTop - padBottom, 80);
+  const px = (rx) => Math.round(padX + rx * usableW);
+  const py = (ry) => Math.round(padTop + ry * usableH);
 
   const make = (directed, rawNodes, rawEdges) => ({
     directed,

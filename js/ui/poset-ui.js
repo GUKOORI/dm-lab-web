@@ -97,7 +97,13 @@ export function initPosetModule() {
 
   function applyLayout(hasse) {
     const { width, height } = posetCanvas.getSize();
-    const posMap = layoutHasse(nodes, hasse, width, height, 54);
+    const narrow = width < 460;
+    const posMap = layoutHasse(nodes, hasse, width, height, {
+      top: narrow ? 50 : 54,
+      bottom: narrow ? 60 : 64,
+      left: narrow ? 34 : 46,
+      right: narrow ? 34 : 46,
+    });
     for (const n of nodes) {
       const p = posMap.get(n.id);
       if (p) {
@@ -286,11 +292,16 @@ export function initPosetModule() {
   });
 
   // Initial load
+  let firstShown = false;
   loadPreset('d12');
 
   return {
     onShow() {
       posetCanvas.resize();
+      if (!firstShown) {
+        firstShown = true;
+        recompute(true);
+      }
     },
     onThemeChange() {
       posetCanvas.render();

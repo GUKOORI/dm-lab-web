@@ -1,12 +1,14 @@
 /**
  * @fileoverview Directed Relation Graph Canvas Renderer
  * Synchronizes in real time with the n×n binary relation matrix.
- * Renders circular vertex layout (draggable), bidirectional curved arcs, self-loops,
+ * Renders circular vertex layout (draggable within label-safe bounds), smart touch-scroll
+ * (pan-y on blank space, drag-lock on vertices), bidirectional curved arcs, self-loops,
  * red property counterexample highlights, and Warshall incremental edge highlights.
  */
 
 import {
   HiDPICanvas,
+  attachCanvasScrollControl,
   getCanvasTheme,
   clampToCanvas,
   drawEdge,
@@ -47,7 +49,36 @@ export class RelationCanvas {
       this.render();
     });
 
+    this.scrollControl = attachCanvasScrollControl(canvas, this.hidpi, (x, y) => {
+      return this._findNodeIdxAt(x, y, 12) >= 0;
+    });
+
     this._bindEvents(canvas);
+  }
+
+  _getNodeRadius() {
+    const narrow = this.hidpi.width < 460;
+    if (this.labels.length >= 7) return narrow ? 15 : 17;
+    return narrow ? 18 : NODE_RADIUS;
+  }
+
+  _getSafeMargins() {
+    const r = this._getNodeRadius();
+    return {
+      top: Math.max(54, r + 34),
+      bottom: Math.max(60, r + 40),
+      left: Math.max(46, r + 26),
+      right: Math.max(46, r + 26),
+    };
+  }
+
+  _findNodeIdxAt(x, y, extraSlop = 5) {
+    const r = this._getNodeRadius();
+    for (let i = this.positions.length - 1; i >= 0; i--) {
+      const p = this.positions[i];
+      if (Math.hypot(x - p.x, y - p.y) <= r + extraSlop) return i;
+    }
+    return -1;
   }
 
   resize() {
@@ -64,9 +95,12 @@ export class RelationCanvas {
   resetCircularLayout(count = this.labels.length) {
     const w = this.hidpi.width;
     const h = this.hidpi.height;
-    const cx = w / 2;
-    const cy = h / 2;
-    const r = Math.max(70, Math.min(w, h) * 0.34);
+    const m = this._getSafeMargins();
+    const usableW = Math.max(w - m.left - m.right, 90);
+    const usableH = Math.max(h - m.top - m.bottom, 90);
+    const cx = m.left + usableW / 2;
+    const cy = m.top + usableH / 2;
+    const r = Math.max(45, Math.min(usableW, usableH) * 0.46);
 
     this.positions = Array.from({ length: count }, (_, i) => {
       const ang = -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(count, 1);
@@ -78,8 +112,9 @@ export class RelationCanvas {
   }
 
   _clampPositions(w, h) {
+    const margins = this._getSafeMargins();
     for (let i = 0; i < this.positions.length; i++) {
-      this.positions[i] = clampToCanvas(this.positions[i].x, this.positions[i].y, w, h, NODE_RADIUS + 26);
+      this.positions[i] = clampToCanvas(this.positions[i].x, this.positions[i].y, w, h, margins);
     }
   }
 
@@ -99,27 +134,21 @@ export class RelationCanvas {
     this.render();
   }
 
-  _getNodeRadius() {
-    return this.labels.length >= 7 ? 17 : NODE_RADIUS;
-  }
-
   _bindEvents(canvas) {
     canvas.addEventListener('pointerdown', (evt) => {
       if (evt.button !== 0 && evt.pointerType === 'mouse') return;
       const pos = this.hidpi.getPointerPos(evt);
-      const r = this._getNodeRadius();
-      for (let i = this.positions.length - 1; i >= 0; i--) {
-        const p = this.positions[i];
-        if (Math.hypot(pos.x - p.x, pos.y - p.y) <= r + 4) {
-          try {
-            canvas.setPointerCapture(evt.pointerId);
-          } catch {
-            // Ignore on synthetic events
-          }
-          this.dragIdx = i;
-          this.dragOffset = { x: pos.x - p.x, y: pos.y - p.y };
-          return;
+      const slop = evt.pointerType === 'touch' ? 12 : 5;
+      const idx = this._findNodeIdxAt(pos.x, pos.y, slop);
+      if (idx >= 0) {
+        try {
+          canvas.setPointerCapture(evt.pointerId);
+        } catch {
+          // Ignore on synthetic events
         }
+        const p = this.positions[idx];
+        this.dragIdx = idx;
+        this.dragOffset = { x: pos.x - p.x, y: pos.y - p.y };
       }
     });
 
@@ -131,7 +160,7 @@ export class RelationCanvas {
         pos.y - this.dragOffset.y,
         this.hidpi.width,
         this.hidpi.height,
-        this._getNodeRadius() + 26
+        this._getSafeMargins()
       );
       this.render();
     });
