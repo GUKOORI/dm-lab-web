@@ -9,6 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="DM-Lab">
   <meta name="description" content="离散数学交互式可视化实验室与自考 02324 模拟考场（纯前端零依赖离线运行）：哈斯图与偏序集、二元关系矩阵与 Warshall 闭包、命题逻辑真值表与主范式、图论算法沙盒与动态模考引擎。">
   <title>DM-Lab Web — 离散数学交互式可视化实验室与自考 02324 模拟考场</title>
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d1117'/%3E%3Ctext x='16' y='21' text-anchor='middle' fill='%232dd4bf' font-family='monospace' font-size='14' font-weight='bold'%3E%E2%88%80%E2%88%83%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="./css/tokens.css">
   <link rel="stylesheet" href="./css/layout.css">
@@ -179,6 +180,7 @@
             <button type="button" class="btn btn-sm" id="rel-btn-closure-r">自反闭包 r(R)</button>
             <button type="button" class="btn btn-sm" id="rel-btn-closure-s">对称闭包 s(R)</button>
             <button type="button" class="btn btn-primary btn-sm" id="rel-btn-closure-t">Warshall 传递闭包 t(R)</button>
+            <button type="button" class="btn btn-sm" id="rel-btn-apply-closure" disabled>应用到矩阵</button>
             <button type="button" class="btn btn-danger btn-sm" id="rel-btn-reset-closure" disabled>退出闭包演示</button>
           </div>
         </div>
@@ -266,6 +268,7 @@
                 <button type="button" class="sym-btn" data-insert="Q">Q</button>
                 <button type="button" class="sym-btn" data-insert="R">R</button>
                 <button type="button" class="sym-btn" data-insert="S">S</button>
+                <button type="button" class="sym-btn" id="logic-btn-clear-input" title="清空当前聚焦的公式输入框">清空</button>
               </div>
               <div id="logic-error-box" class="callout callout-danger" style="display:none;margin-top:0.65rem"></div>
             </div>
@@ -480,6 +483,7 @@
 
         <!-- Online Timed Exam View -->
         <div id="exam-online-view">
+          <div class="study-stats-strip" id="exam-study-stats" style="display:none"></div>
           <div class="exam-header-bar">
             <div class="toolbar-group">
               <span class="badge badge-accent" id="exam-paper-code">卷号：—</span>
@@ -487,6 +491,7 @@
             </div>
             <div class="toolbar-group">
               <span class="exam-timer" id="exam-timer-display" aria-live="off">35:00</span>
+              <button type="button" class="btn btn-sm" id="exam-btn-pause" aria-pressed="false">暂停计时</button>
               <button type="button" class="btn btn-primary btn-sm" id="exam-btn-submit">交卷并自动批改</button>
               <button type="button" class="btn btn-sm" id="exam-btn-export-md" disabled>导出错题 MD</button>
             </div>

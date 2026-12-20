@@ -161,3 +161,73 @@ export function exportWrongBookMarkdown(items) {
 
   return lines.join('\n');
 }
+
+export const EXAM_STATS_STORAGE_KEY = 'dmlab_02324_exam_stats_v1';
+
+/**
+ * Load cumulative local self-study exam statistics.
+ * @param {Storage} [customStorage]
+ * @returns {{ examsTaken: number, totalAnswered: number, totalCorrect: number, bestScore: number, accuracy: number }}
+ */
+export function loadExamStats(customStorage) {
+  const store = getStorage(customStorage);
+  const empty = { examsTaken: 0, totalAnswered: 0, totalCorrect: 0, bestScore: 0, accuracy: 0 };
+  if (!store) return empty;
+  try {
+    const raw = store.getItem(EXAM_STATS_STORAGE_KEY);
+    if (!raw) return empty;
+    const d = JSON.parse(raw);
+    const totalAnswered = Number(d.totalAnswered) || 0;
+    const totalCorrect = Number(d.totalCorrect) || 0;
+    return {
+      examsTaken: Number(d.examsTaken) || 0,
+      totalAnswered,
+      totalCorrect,
+      bestScore: Number(d.bestScore) || 0,
+      accuracy: totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : 0,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+/**
+ * Record a completed mock exam into local study statistics.
+ * @param {{ totalQuestions: number, correctCount: number, score: number }} gradeResult
+ * @param {Storage} [customStorage]
+ */
+export function recordExamStats(gradeResult, customStorage) {
+  const cur = loadExamStats(customStorage);
+  const next = {
+    examsTaken: cur.examsTaken + 1,
+    totalAnswered: cur.totalAnswered + (Number(gradeResult.totalQuestions) || 0),
+    totalCorrect: cur.totalCorrect + (Number(gradeResult.correctCount) || 0),
+    bestScore: Math.max(cur.bestScore, Number(gradeResult.score) || 0),
+  };
+  next.accuracy = next.totalAnswered > 0 ? Math.round((next.totalCorrect / next.totalAnswered) * 100) : 0;
+  const store = getStorage(customStorage);
+  if (store) {
+    try {
+      store.setItem(EXAM_STATS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  return next;
+}
+
+/**
+ * Reset local study statistics.
+ * @param {Storage} [customStorage]
+ */
+export function resetExamStats(customStorage) {
+  const store = getStorage(customStorage);
+  if (store) {
+    try {
+      store.removeItem(EXAM_STATS_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+  return loadExamStats(customStorage);
+}

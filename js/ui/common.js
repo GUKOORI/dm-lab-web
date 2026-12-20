@@ -54,6 +54,105 @@ export function downloadTextFile(filename, content, mime = 'text/markdown;charse
 }
 
 /**
+ * Lightweight, theme-aware, accessible modal dialog replacing native window.confirm().
+ * @param {{ title: string, message: string, confirmText?: string, cancelText?: string, danger?: boolean }} opts
+ * @returns {Promise<boolean>}
+ */
+export function showConfirmModal({
+  title,
+  message,
+  confirmText = '确认',
+  cancelText = '取消',
+  danger = false,
+}) {
+  return new Promise((resolve) => {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    backdrop.innerHTML = `
+      <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="dm-modal-title">
+        <h3 class="modal-title" id="dm-modal-title">${escapeHtml(title)}</h3>
+        <p class="modal-message">${escapeHtml(message)}</p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-sm" data-modal="cancel">${escapeHtml(cancelText)}</button>
+          <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'} btn-sm" data-modal="ok">${escapeHtml(confirmText)}</button>
+        </div>
+      </div>
+    `;
+
+    const cleanup = (result) => {
+      window.removeEventListener('keydown', onKey);
+      backdrop.remove();
+      resolve(result);
+    };
+
+    const onKey = (e) => {
+      if (e.key === 'Escape') cleanup(false);
+    };
+
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) cleanup(false);
+    });
+    backdrop.querySelector('[data-modal="cancel"]').addEventListener('click', () => cleanup(false));
+    backdrop.querySelector('[data-modal="ok"]').addEventListener('click', () => cleanup(true));
+    window.addEventListener('keydown', onKey);
+    document.body.appendChild(backdrop);
+    backdrop.querySelector('[data-modal="ok"]').focus();
+  });
+}
+
+/**
+ * Lightweight, theme-aware input modal replacing native window.prompt().
+ * @param {{ title: string, message?: string, defaultValue?: string, placeholder?: string, inputType?: string }} opts
+ * @returns {Promise<string|null>}
+ */
+export function showInputModal({
+  title,
+  message = '',
+  defaultValue = '',
+  placeholder = '',
+  inputType = 'text',
+}) {
+  return new Promise((resolve) => {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    backdrop.innerHTML = `
+      <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="dm-modal-title">
+        <h3 class="modal-title" id="dm-modal-title">${escapeHtml(title)}</h3>
+        ${message ? `<p class="modal-message">${escapeHtml(message)}</p>` : ''}
+        <input type="${escapeHtml(inputType)}" class="input input-mono modal-input" value="${escapeHtml(defaultValue)}" placeholder="${escapeHtml(placeholder)}" step="any">
+        <div class="modal-actions">
+          <button type="button" class="btn btn-sm" data-modal="cancel">取消</button>
+          <button type="button" class="btn btn-primary btn-sm" data-modal="ok">确定</button>
+        </div>
+      </div>
+    `;
+
+    const inputEl = backdrop.querySelector('.modal-input');
+
+    const cleanup = (val) => {
+      window.removeEventListener('keydown', onKey);
+      backdrop.remove();
+      resolve(val);
+    };
+
+    const onKey = (e) => {
+      if (e.key === 'Escape') cleanup(null);
+      else if (e.key === 'Enter') cleanup(inputEl.value);
+    };
+
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) cleanup(null);
+    });
+    backdrop.querySelector('[data-modal="cancel"]').addEventListener('click', () => cleanup(null));
+    backdrop.querySelector('[data-modal="ok"]').addEventListener('click', () => cleanup(inputEl.value));
+    window.addEventListener('keydown', onKey);
+    document.body.appendChild(backdrop);
+    inputEl.focus();
+    inputEl.select();
+  });
+}
+
+/**
  * Reusable Step-by-Step Animation Player Controller (for Warshall, Closures, Dijkstra, Kruskal, Euler).
  */
 export class StepPlayer {

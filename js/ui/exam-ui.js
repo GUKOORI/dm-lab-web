@@ -14,11 +14,19 @@ import {
 import {
   clearWrongBook,
   exportWrongBookMarkdown,
+  loadExamStats,
   loadWrongBook,
+  recordExamStats,
   recordWrongItems,
   removeWrongItem,
 } from '../exam/wrong-book.js';
-import { downloadTextFile, escapeHtml, renderChapterBarChart, showToast } from './common.js';
+import {
+  downloadTextFile,
+  escapeHtml,
+  renderChapterBarChart,
+  showConfirmModal,
+  showToast,
+} from './common.js';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 
@@ -37,12 +45,14 @@ export function initExamModule() {
   const btnDoPrint = document.getElementById('exam-btn-do-print');
 
   const onlineView = document.getElementById('exam-online-view');
+  const studyStatsEl = document.getElementById('exam-study-stats');
   const wrongBookView = document.getElementById('exam-wrong-book-view');
   const printSheet = document.getElementById('exam-print-sheet');
 
   const paperCodeBadge = document.getElementById('exam-paper-code');
   const progressBadge = document.getElementById('exam-progress-badge');
   const timerDisplay = document.getElementById('exam-timer-display');
+  const btnPause = document.getElementById('exam-btn-pause');
   const btnSubmit = document.getElementById('exam-btn-submit');
   const btnExportMd = document.getElementById('exam-btn-export-md');
   const statusBadge = document.getElementById('exam-status-badge');
@@ -58,6 +68,8 @@ export function initExamModule() {
   let submitted = false;
   let lastGrade = null;
   let viewMode = 'online'; // 'online' | 'wrongbook' | 'print'
+  let tabActive = false;
+  let timerPaused = false;
 
   // Wrong book state
   let wbFilterChapter = 'all';
@@ -76,11 +88,35 @@ export function initExamModule() {
     return items;
   }
 
+  function renderStudyStats() {
+    if (!studyStatsEl) return;
+    const st = loadExamStats();
+    if (st.examsTaken === 0) {
+      studyStatsEl.style.display = 'none';
+      return;
+    }
+    studyStatsEl.style.display = 'flex';
+    studyStatsEl.innerHTML =
+      `<span>累计模考 <strong>${st.examsTaken}</strong> 场</span>` +
+      `<span>累计刷题 <strong>${st.totalAnswered}</strong> 道</span>` +
+      `<span>综合正确率 <strong>${st.accuracy}%</strong></span>` +
+      `<span>历史最高 <strong>${st.bestScore}</strong> 分</span>`;
+  }
+
   function formatTime(sec) {
     const s = Math.max(0, sec);
     const mm = String(Math.floor(s / 60)).padStart(2, '0');
     const ss = String(s % 60).padStart(2, '0');
     return `${mm}:${ss}`;
+  }
+
+  function syncPauseUI() {
+    if (btnPause) {
+      btnPause.disabled = submitted;
+      btnPause.setAttribute('aria-pressed', String(timerPaused));
+      btnPause.textContent = timerPaused ? '继续计时' : '暂停计时';
+    }
+    timerDisplay.classList.toggle('is-paused', timerPaused || !tabActive || viewMode !== 'online');
   }
 
   function stopTimer() {
@@ -92,13 +128,19 @@ export function initExamModule() {
 
   function startTimer(minutes) {
     stopTimer();
+    timerPaused = false;
     remainingSeconds = minutes * 60;
     timerDisplay.textContent = formatTime(remainingSeconds);
     timerDisplay.classList.remove('is-urgent');
+    syncPauseUI();
 
     timerHandle = setInterval(() => {
       if (submitted) {
         stopTimer();
+        return;
+      }
+      // Only tick when user is actively taking the online exam on a visible tab
+      if (!tabActive || viewMode !== 'online' || timerPaused || document.visibilityState !== 'visible') {
         return;
       }
       remainingSeconds--;
@@ -227,7 +269,10 @@ export function initExamModule() {
           : '';
 
         const expHtml = submitted
-          ? `<div class="exam-explanation"><strong>分步解析：</strong>\n${escapeHtml(q.explanation)}</div>`
+          ? `<div class="exam-explanation"><strong>分步解析：</strong>\n${escapeHtml(q.explanation)}</div>` +
+            (gradedItem?.isCorrect
+              ? `<div class="wb-card-actions"><button type="button" class="btn btn-sm" data-bookmark-q="${q.number}">收藏进错题本（标记易错/蒙对）</button></div>`
+              : '')
           : '';
 
         return `
@@ -271,6 +316,19 @@ export function initExamModule() {
           userAnswers[qNum] = input.value;
           updateProgress();
           renderNavStrip();
+        });
+      });
+    } else if (lastGrade) {
+      questionsHost.querySelectorAll('[data-bookmark-q]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const qNum = Number(btn.getAttribute('data-bookmark-q'));
+          const item = lastGrade.items.find((it) => it.number === qNum);
+          if (!item) return;
+          recordWrongItems([item]);
+          refreshWrongBookBadge();
+          btn.disabled = true;
+          btn.textContent = '已收藏至错题本 ✓';
+          showToast(`第 ${qNum} 题已手动收藏进错题本`, 'success');
         });
       });
     }
@@ -472,8 +530,14 @@ export function initExamModule() {
       downloadTextFile('wrong_notes_web.md', md);
       showToast('已导出本地错题本 wrong_notes_web.md', 'success');
     });
-    wrongBookView.querySelector('#wb-btn-clear')?.addEventListener('click', () => {
-      if (!window.confirm(`确认清空全部 ${allItems.length} 道本地错题吗？此操作不可恢复。`)) return;
+    wrongBookView.querySelector('#wb-btn-clear')?.addEventListener('click', async () => {
+      const ok = await showConfirmModal({
+        title: '清空本地错题本',
+        message: `确认清空全部 ${allItems.length} 道本地错题吗？此操作不可恢复。`,
+        confirmText: '确认清空',
+        danger: true,
+      });
+      if (!ok) return;
       clearWrongBook();
       showToast('已清空本地错题本', 'info');
       renderWrongBook();
@@ -639,13 +703,16 @@ export function initExamModule() {
     if (!currentPaper || submitted) return;
     submitted = true;
     stopTimer();
+    syncPauseUI();
     lastGrade = gradeExam(currentPaper, userAnswers);
 
-    // Auto-capture wrong items into localStorage Wrong Book
+    // Auto-capture wrong items into localStorage Wrong Book and record cumulative stats
     if (lastGrade.wrongItems.length > 0) {
       recordWrongItems(lastGrade.wrongItems);
     }
+    recordExamStats(lastGrade);
     refreshWrongBookBadge();
+    renderStudyStats();
 
     btnSubmit.disabled = true;
     btnExportMd.disabled = false;
@@ -717,6 +784,7 @@ export function initExamModule() {
     printAnsWrap.style.display = mode === 'print' ? 'inline-flex' : 'none';
     btnDoPrint.style.display = mode === 'print' ? 'inline-flex' : 'none';
 
+    syncPauseUI();
     if (mode === 'print') renderPrintSheet();
     if (mode === 'wrongbook') renderWrongBook();
   }
@@ -724,18 +792,35 @@ export function initExamModule() {
   btnGenerate.addEventListener('click', () => {
     createNewPaper();
     if (viewMode === 'wrongbook') setViewMode('online');
-    showToast(`已生成全新 ${currentPaper.totalQuestions} 题模拟试卷（卷号 ${currentPaper.paperCode}）`, 'success');
+    const requested = Number(sizeSelect.value) || 21;
+    const note =
+      currentPaper.totalQuestions < requested
+        ? `（当前筛选条件下共匹配 ${currentPaper.totalQuestions} 道不重复题目）`
+        : '';
+    showToast(`已生成全新 ${currentPaper.totalQuestions} 题模拟试卷${note}`, 'success');
   });
 
   sizeSelect.addEventListener('change', createNewPaper);
   chapterFilterSelect?.addEventListener('change', createNewPaper);
   typeFilterSelect?.addEventListener('change', createNewPaper);
 
-  btnSubmit.addEventListener('click', () => {
+  btnPause?.addEventListener('click', () => {
+    if (submitted) return;
+    timerPaused = !timerPaused;
+    syncPauseUI();
+    showToast(timerPaused ? '已暂停模考倒计时' : '已恢复模考倒计时', 'info');
+  });
+
+  btnSubmit.addEventListener('click', async () => {
     const answered = currentPaper.questions.filter(isQuestionAnswered).length;
     const unanswered = currentPaper.totalQuestions - answered;
     if (unanswered > 0) {
-      const ok = window.confirm(`还有 ${unanswered} 道题尚未作答，确认现在交卷并自动批改吗？`);
+      const ok = await showConfirmModal({
+        title: '确认提前交卷',
+        message: `还有 ${unanswered} 道题尚未作答，确认现在交卷并自动批改吗？`,
+        confirmText: '确认交卷',
+        cancelText: '继续作答',
+      });
       if (!ok) return;
     }
     submitExam();
@@ -758,11 +843,19 @@ export function initExamModule() {
   });
 
   refreshWrongBookBadge();
+  renderStudyStats();
   createNewPaper();
 
   return {
     onShow() {
+      tabActive = true;
       refreshWrongBookBadge();
+      renderStudyStats();
+      syncPauseUI();
+    },
+    onHide() {
+      tabActive = false;
+      syncPauseUI();
     },
     onThemeChange() {},
   };

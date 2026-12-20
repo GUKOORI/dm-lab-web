@@ -8,38 +8,44 @@
 
 ```text
 dm-lab-web/
-├── index.html                  # 单页应用主骨架（语义化 HTML5、5 大实验工作台、A4 打印视图容器）
+├── index.html                  # 单页应用主骨架（语义化 HTML5、5 大工作台、公式速查抽屉、A4 打印容器）
+├── manifest.webmanifest        # 零依赖 PWA 清单（支持手机端一键添加到主屏幕）
+├── sw.js                       # Network-First 离线缓存 Service Worker（联网优先取新、断网无缝回退）
 ├── ARCHITECTURE.md             # 架构设计、算法说明与数据结构规范（本文档）
 ├── README.md                   # 项目说明、功能特性与本地启动指南
 ├── css/
 │   ├── tokens.css              # 设计系统 Token：极客学术深色（默认）与护眼浅色双主题
-│   ├── layout.css              # 顶部导航、工作台双栏/分屏布局、全响应式断点
-│   ├── components.css          # 控件、关系矩阵、真值表、步骤播放器、考场组件、诊断图表
+│   ├── layout.css              # 顶部导航、工作台双栏/分屏布局、手机窄屏适配与折叠工具栏
+│   ├── components.css          # 控件、关系矩阵、真值表、步骤播放器、考场/错题本、弹窗与公式抽屉
 │   └── print.css               # @media print A4 纸质试卷排版（支持可选答案分页附带）
 ├── js/
-│   ├── app.js                  # 应用入口：主题持久化、模块路由切换、全局键盘快捷键
+│   ├── app.js                  # 应用入口：主题与状态栏同步、Hash 路由、Tab 生命周期、快捷键与 SW 注册
 │   ├── core/                   # 纯数学与图论计算内核（零 DOM 依赖，支持 Node.js 直接单测）
-│   │   ├── poset.js            # 偏序验证、去自反/去传递约简、拓扑分层、上下界与格判定
+│   │   ├── poset.js            # 偏序验证、去自反/去传递约简、非对称安全分层、上下界与格判定
 │   │   ├── relation.js         # n×n 关系五大性质与反例定位、r(R)/s(R)/Warshall 逐步闭包
 │   │   ├── logic.js            # 递归下降命题逻辑解析器、AST、真值表、主范式、等价校验
 │   │   └── graph.js            # 握手定理、连通分量、欧拉通路/回路、二分图、树/森林、Dijkstra、Kruskal
-│   ├── canvas/                 # 高分屏 DPI 适配的 Canvas 交互可视化层
-│   │   ├── canvas-base.js      # DPR 适配、ResizeObserver、坐标变换、节点/有向边/自环/曲线绘制基类
+│   ├── canvas/                 # 高分屏 DPI 适配与智能滚屏的 Canvas 交互可视化层
+│   │   ├── canvas-base.js      # DPR 适配、智能 touch-scroll 控制器、非对称安全边距、通用绘制基类
 │   │   ├── poset-canvas.js     # 哈斯图与偏序交互画布（点击加点、拖拽连线、子集点选、分层高亮）
 │   │   ├── relation-canvas.js  # 有向关系图同步画布（反例红框高亮、Warshall 增量传递边动画）
 │   │   └── graph-canvas.js     # 图论沙盒画布（无向/有向、边权标注、拖拽、算法动画高亮）
-│   ├── exam/                   # 自考离散数学 (02324) 参数化组卷引擎（零 DOM 依赖）
-│   │   ├── templates.js        # 六大章节参数化动态出题模板与严格算法求解器
-│   │   └── exam-engine.js      # 试卷组装去重、自动判卷、分章节统计、Markdown 错题导出
+│   ├── exam/                   # 自考离散数学 (02324) 全 7 章参数化组卷、错题本与速查内核（零 DOM 依赖）
+│   │   ├── templates.js        # 6 大基础章节参数化题库模板与统一组卷引擎
+│   │   ├── extra-templates.js  # 第 7 章代数系统、推理规则、哈夫曼 WPL、判断/填空计算题扩充模板
+│   │   ├── exam-engine.js      # 单选/判断/填空三题型自动判卷、分章节统计、Markdown 错题导出
+│   │   ├── wrong-book.js       # localStorage 本地错题本持久化、去重计数、学习统计与导出
+│   │   └── cheatsheet-data.js  # 02324 全 7 章高频必背公式与核心定理对照表数据
 │   └── ui/                     # DOM 视图控制器与交互胶水层
-│       ├── common.js           # 通用 DOM 工具、Toast 提示、步骤动画控制器、SVG 柱状图
+│       ├── common.js           # 通用 DOM 工具、主题化 Modal 弹窗、Toast、步骤播放器、SVG 柱状图
 │       ├── poset-ui.js         # 模块 1：哈斯图与偏序集实验室 UI
-│       ├── relation-ui.js      # 模块 2：二元关系矩阵与 Warshall 闭包演算器 UI
-│       ├── logic-ui.js         # 模块 3：命题逻辑真值表与主范式推演器 UI
+│       ├── relation-ui.js      # 模块 2：二元关系矩阵与 Warshall 闭包演算器 UI（支持闭包写回叠加）
+│       ├── logic-ui.js         # 模块 3：命题逻辑真值表、主范式与等价校验 UI（符号栏全输入框联动）
 │       ├── graph-ui.js         # 模块 4：图论算法可视化沙盒 UI
-│       └── exam-ui.js          # 模块 5：02324 模拟考场与 A4 打印视图 UI
+│       ├── exam-ui.js          # 模块 5：02324 模拟考场、本地错题专练与 A4 打印视图 UI
+│       └── cheatsheet-ui.js    # 全局侧滑 02324 高频公式与定理速查抽屉控制器
 └── tests/
-    └── verify_math.mjs         # Node.js 独立数学自动化验算脚本（内核 + 200+ 模考题全量校验）
+    └── verify_math.mjs         # Node.js 独立数学自动化验算脚本（内核 + 392 模考题 + 错题本全量校验）
 ```
 
 ### 核心架构原则：计算内核与视图层彻底解耦

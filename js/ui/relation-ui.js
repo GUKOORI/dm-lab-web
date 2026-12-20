@@ -21,6 +21,7 @@ export function initRelationModule() {
   const btnR = document.getElementById('rel-btn-closure-r');
   const btnS = document.getElementById('rel-btn-closure-s');
   const btnT = document.getElementById('rel-btn-closure-t');
+  const btnApplyClosure = document.getElementById('rel-btn-apply-closure');
   const btnResetClosure = document.getElementById('rel-btn-reset-closure');
   const modeBadge = document.getElementById('rel-mode-badge');
   const matrixHost = document.getElementById('rel-matrix-container');
@@ -36,6 +37,7 @@ export function initRelationModule() {
 
   // Active state
   let activeClosureMode = null; // null | 'r' | 's' | 't'
+  let activeClosureFinal = null;
   let activeStepData = null;
   let selectedPropKey = null; // property key whose counterexample is highlighted
 
@@ -47,13 +49,16 @@ export function initRelationModule() {
   });
 
   function exitClosureDemo(applyFinal = false) {
-    if (applyFinal && activeStepData) {
-      baseMatrix = cloneMatrix(activeStepData.matrix);
+    if (applyFinal && activeClosureFinal) {
+      baseMatrix = cloneMatrix(activeClosureFinal);
+      showToast('已将闭包结果写回关系矩阵，可继续叠加其他闭包或编辑', 'success');
     }
     stepPlayer.clear();
     activeClosureMode = null;
+    activeClosureFinal = null;
     activeStepData = null;
     btnResetClosure.disabled = true;
+    if (btnApplyClosure) btnApplyClosure.disabled = true;
     modeBadge.textContent = '编辑模式（点击格子切换 0/1）';
     modeBadge.className = 'badge badge-accent';
     renderAll();
@@ -63,6 +68,7 @@ export function initRelationModule() {
     selectedPropKey = null;
     activeClosureMode = kind;
     btnResetClosure.disabled = false;
+    if (btnApplyClosure) btnApplyClosure.disabled = false;
     let res;
     if (kind === 'r') {
       res = computeReflexiveClosureSteps(baseMatrix, labels);
@@ -74,9 +80,10 @@ export function initRelationModule() {
       res = computeWarshallSteps(baseMatrix, labels);
       modeBadge.textContent = '演示模式：Warshall 传递闭包 t(R)';
     }
+    activeClosureFinal = res.finalMatrix;
     modeBadge.className = 'badge badge-warning';
     stepPlayer.load(res.steps, false);
-    showToast(`已生成 ${res.steps.length} 步演示，可单步推进或点击自动播放`, 'info');
+    showToast(`已生成 ${res.steps.length} 步演示，可单步推进或点击「应用到矩阵」`, 'info');
   }
 
   function getDisplayMatrix() {
@@ -233,6 +240,7 @@ export function initRelationModule() {
   btnR.addEventListener('click', () => startClosureDemo('r'));
   btnS.addEventListener('click', () => startClosureDemo('s'));
   btnT.addEventListener('click', () => startClosureDemo('t'));
+  btnApplyClosure?.addEventListener('click', () => exitClosureDemo(true));
   btnResetClosure.addEventListener('click', () => exitClosureDemo(false));
 
   renderAll();

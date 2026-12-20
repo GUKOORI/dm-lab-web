@@ -42,7 +42,16 @@ import {
 import { createRng } from '../js/exam/templates.js';
 import { computeHuffmanWPL } from '../js/exam/extra-templates.js';
 import { buildWrongNotesMarkdown, checkSingleAnswer, generateExamPaper, gradeExam } from '../js/exam/exam-engine.js';
-import { clearWrongBook, exportWrongBookMarkdown, loadWrongBook, recordWrongItems, removeWrongItem } from '../js/exam/wrong-book.js';
+import {
+  clearWrongBook,
+  exportWrongBookMarkdown,
+  loadExamStats,
+  loadWrongBook,
+  recordExamStats,
+  recordWrongItems,
+  removeWrongItem,
+  resetExamStats,
+} from '../js/exam/wrong-book.js';
 import { CHEATSHEET_SECTIONS } from '../js/exam/cheatsheet-data.js';
 
 let totalAssertions = 0;
@@ -964,16 +973,30 @@ function verifyMockExams() {
       check(wbMd.includes('# 自考 02324《离散数学》个人错题本'), 'Wrong book export header valid');
       clearWrongBook(memStore);
       checkEqual(loadWrongBook(memStore).length, 0, 'Clear wrong book empties storage');
+
+      // Study stats lifecycle
+      checkEqual(loadExamStats(memStore).examsTaken, 0, 'Initial exam stats empty');
+      const st1 = recordExamStats({ totalQuestions: 20, correctCount: 15, score: 75 }, memStore);
+      checkEqual(st1.examsTaken, 1, 'Exam stats count 1');
+      checkEqual(st1.accuracy, 75, 'Exam stats accuracy 75%');
+      const st2 = recordExamStats({ totalQuestions: 20, correctCount: 19, score: 95 }, memStore);
+      checkEqual(st2.examsTaken, 2, 'Exam stats count 2');
+      checkEqual(st2.bestScore, 95, 'Exam stats bestScore 95');
+      checkEqual(st2.accuracy, 85, 'Exam stats cumulative accuracy 85%');
+      checkEqual(resetExamStats(memStore).examsTaken, 0, 'Reset exam stats works');
     }
   }
 
-  // Verify focused chapter & type filter generation
+  // Verify focused chapter & type filter generation (including narrow combinations)
   const algPaper = generateExamPaper(6, 424242, { chapterFilter: 'algebra', typeFilter: 'all' });
   check(algPaper.questions.length >= 4 && algPaper.questions.every((q) => q.chapter === 'algebra'), 'Algebra chapter filter works');
   const fillPaper = generateExamPaper(7, 515151, { chapterFilter: 'all', typeFilter: 'fill' });
   check(fillPaper.questions.length >= 5 && fillPaper.questions.every((q) => q.questionType === 'fill'), 'Fill-only type filter works');
   const judgePaper = generateExamPaper(7, 616161, { chapterFilter: 'all', typeFilter: 'judge' });
   check(judgePaper.questions.length >= 5 && judgePaper.questions.every((q) => q.questionType === 'judge'), 'Judge-only type filter works');
+  const narrowPaper = generateExamPaper(21, 717171, { chapterFilter: 'poset', typeFilter: 'judge' });
+  check(narrowPaper.questions.length >= 1 && narrowPaper.durationMinutes >= 5, 'Narrow filter caps gracefully with valid duration');
+  checkEqual(new Set(narrowPaper.questions.map((q) => q.stem)).size, narrowPaper.questions.length, 'Narrow filter has zero duplicate stems');
 
   // Verify Cheatsheet dataset integrity
   check(CHEATSHEET_SECTIONS.length >= 7, 'Cheatsheet covers all 7 core formula sections');

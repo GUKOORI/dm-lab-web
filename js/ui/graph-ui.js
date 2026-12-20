@@ -13,7 +13,7 @@ import {
   runKruskal,
 } from '../core/graph.js';
 import { GraphCanvas } from '../canvas/graph-canvas.js';
-import { StepPlayer, escapeHtml, showToast } from './common.js';
+import { StepPlayer, escapeHtml, showInputModal, showToast } from './common.js';
 
 export function initGraphModule() {
   const canvasEl = document.getElementById('graph-canvas');
@@ -82,10 +82,16 @@ export function initGraphModule() {
       clearAlgorithmOverlay();
       refreshGraphMetrics();
     },
-    onEditWeight(edgeId) {
+    async onEditWeight(edgeId) {
       const edge = graph.edges.find((e) => e.id === edgeId);
       if (!edge) return;
-      const input = window.prompt(`修改边 (${edge.from}, ${edge.to}) 的权值（非负整数/小数）：`, String(edge.weight));
+      const input = await showInputModal({
+        title: `修改边 (${edge.from}, ${edge.to}) 权值`,
+        message: '请输入非负整数或小数（输入负数可测试 Dijkstra 负权边拦截）：',
+        defaultValue: String(edge.weight),
+        placeholder: '例如：5',
+        inputType: 'number',
+      });
       if (input === null) return;
       const trimmed = input.trim();
       const val = Number(trimmed);

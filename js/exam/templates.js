@@ -1274,7 +1274,14 @@ export function generateExamPaper(totalQuestions = 21, seed = Date.now(), option
   }));
 
   const code = `DM02324-${String(seed).slice(-6)}`;
-  const durationMinutes = totalQuestions <= 14 ? 20 : totalQuestions <= 21 ? 35 : 50;
+  const durationMinutes =
+    numbered.length <= 8
+      ? Math.max(5, numbered.length * 2)
+      : numbered.length <= 14
+      ? 20
+      : numbered.length <= 21
+      ? 35
+      : 50;
 
   return {
     paperCode: code,

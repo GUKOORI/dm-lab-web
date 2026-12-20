@@ -142,15 +142,30 @@ export function initLogicModule() {
     }
   }
 
-  // Symbol pad insertion
-  document.querySelectorAll('.sym-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      insertAtCursor(formulaInput, btn.getAttribute('data-insert'));
+  // Track whichever logic formula input was focused last (main or equivalence A/B)
+  let activeInput = formulaInput;
+  [formulaInput, eqInputA, eqInputB].forEach((inp) => {
+    inp.addEventListener('focus', () => {
+      activeInput = inp;
     });
+  });
+
+  // Symbol pad insertion targets the active logic input
+  document.querySelectorAll('.sym-btn[data-insert]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      insertAtCursor(activeInput || formulaInput, btn.getAttribute('data-insert'));
+    });
+  });
+
+  document.getElementById('logic-btn-clear-input')?.addEventListener('click', () => {
+    const target = activeInput || formulaInput;
+    target.value = '';
+    target.focus();
   });
 
   presetSelect.addEventListener('change', () => {
     formulaInput.value = presetSelect.value;
+    activeInput = formulaInput;
     runAnalyze();
   });
 

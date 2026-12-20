@@ -1,0 +1,18 @@
+{
+  "name": "DM-Lab Web — 离散数学实验室与 02324 模拟考场",
+  "short_name": "DM-Lab",
+  "description": "纯前端离线可运行的离散数学交互式可视化实验室与自考 02324 模拟考场",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0d1117",
+  "theme_color": "#0d1117",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%230d1117'/%3E%3Ctext x='96' y='124' text-anchor='middle' fill='%232dd4bf' font-family='monospace' font-size='82' font-weight='bold'%3E%E2%88%80%E2%88%83%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
