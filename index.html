@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="离散数学交互式可视化实验室与自考 02324 模拟考场（纯前端零依赖离线运行）：哈斯图与偏序集、二元关系矩阵与 Warshall 闭包、命题逻辑真值表与主范式、图论算法沙盒与动态模考引擎。">
+  <title>DM-Lab Web — 离散数学交互式可视化实验室与自考 02324 模拟考场</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d1117'/%3E%3Ctext x='16' y='21' text-anchor='middle' fill='%232dd4bf' font-family='monospace' font-size='14' font-weight='bold'%3E%E2%88%80%E2%88%83%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/layout.css">
+  <link rel="stylesheet" href="./css/components.css">
+  <link rel="stylesheet" href="./css/print.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation Header -->
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">∀∃</div>
+          <div class="brand-text">
+            <h1 class="brand-title">DM-Lab Web</h1>
+            <span class="brand-sub">离散数学可视化实验室 · 自考 02324 模拟考场</span>
+          </div>
+        </div>
+
+        <nav class="module-nav" role="tablist" aria-label="实验模块导航">
+          <button type="button" class="nav-tab" role="tab" id="tab-poset" aria-controls="panel-poset" aria-selected="true" data-module="poset">
+            <span class="nav-tab-num">01</span> 哈斯图与偏序集
+          </button>
+          <button type="button" class="nav-tab" role="tab" id="tab-relation" aria-controls="panel-relation" aria-selected="false" data-module="relation">
+            <span class="nav-tab-num">02</span> 关系矩阵与闭包
+          </button>
+          <button type="button" class="nav-tab" role="tab" id="tab-logic" aria-controls="panel-logic" aria-selected="false" data-module="logic">
+            <span class="nav-tab-num">03</span> 命题逻辑与主范式
+          </button>
+          <button type="button" class="nav-tab" role="tab" id="tab-graph" aria-controls="panel-graph" aria-selected="false" data-module="graph">
+            <span class="nav-tab-num">04</span> 图论算法沙盒
+          </button>
+          <button type="button" class="nav-tab" role="tab" id="tab-exam" aria-controls="panel-exam" aria-selected="false" data-module="exam">
+            <span class="nav-tab-num">05</span> 02324 模拟考场
+          </button>
+        </nav>
+
+        <div class="header-actions">
+          <button type="button" class="btn btn-sm" id="btn-theme-toggle" aria-label="切换深色或浅色主题" title="切换极客深色 / 护眼浅色主题">
+            <span id="theme-icon" aria-hidden="true">☀</span>
+            <span id="theme-label">护眼浅色</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Workspace -->
+    <main class="app-main">
+      <!-- =================================================================
+           MODULE 1: Hasse & Poset Lab
+           ================================================================= -->
+      <section id="panel-poset" class="module-panel is-active" role="tabpanel" aria-labelledby="tab-poset">
+        <div class="module-toolbar">
+          <div class="toolbar-group">
+            <div class="segmented" role="group" aria-label="画布交互模式">
+              <button type="button" class="btn btn-mode is-active" data-poset-mode="select" id="poset-mode-select">点选子集 B / 拖拽</button>
+              <button type="button" class="btn btn-mode" data-poset-mode="addNode" id="poset-mode-add">点击加点</button>
+              <button type="button" class="btn btn-mode" data-poset-mode="addEdge" id="poset-mode-edge">拖拽连线 (a≤b)</button>
+              <button type="button" class="btn btn-mode" data-poset-mode="delete" id="poset-mode-delete">点击删除</button>
+            </div>
+            <span class="toolbar-divider" aria-hidden="true"></span>
+            <label class="field-label">
+              预设偏序集
+              <select class="select" id="poset-preset-select" aria-label="选择偏序集预设">
+                <option value="d12">整除偏序集 D12 (格)</option>
+                <option value="d24">整除偏序集 D24 (格)</option>
+                <option value="power3">幂集 P({a,b,c}) (布尔格)</option>
+                <option value="diamond">钻石格 M3</option>
+                <option value="pentagon">五角格 N5</option>
+                <option value="nonlattice_bowtie">蝴蝶结非格 (无唯一LUB/GLB)</option>
+                <option value="nonlattice_fork">分叉非格 (无上界)</option>
+              </select>
+            </label>
+          </div>
+          <div class="toolbar-group">
+            <button type="button" class="btn btn-primary btn-sm" id="poset-btn-hasse">生成标准哈斯图</button>
+            <button type="button" class="btn btn-sm" id="poset-btn-toggle-raw" aria-pressed="false">显示冗余边</button>
+            <button type="button" class="btn btn-sm" id="poset-btn-clear-subset">清空子集 B</button>
+            <button type="button" class="btn btn-danger btn-sm" id="poset-btn-clear">清空画布</button>
+          </div>
+        </div>
+
+        <div class="lab-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">哈斯图交互画布（下小上大）</h2>
+              <span class="badge badge-accent" id="poset-edge-summary">0 节点 · 0 覆盖边</span>
+            </div>
+            <div class="canvas-stage" id="poset-canvas-stage">
+              <canvas id="poset-canvas" aria-label="哈斯图与偏序集交互画布"></canvas>
+            </div>
+            <div class="canvas-hint" id="poset-canvas-hint">点击节点加入/移出子集 B；拖拽节点调整位置</div>
+            <div class="canvas-legend">
+              <span class="legend-item"><span class="legend-dot" style="background:var(--accent-primary)"></span>子集 B 成员</span>
+              <span class="legend-item"><span class="legend-dot" style="background:var(--status-success)"></span>最小上界 (LUB)</span>
+              <span class="legend-item"><span class="legend-dot" style="background:var(--status-warning)"></span>最大下界 (GLB)</span>
+              <span class="legend-item"><span class="legend-dot" style="background:var(--status-info)"></span>其它上界 / 下界</span>
+              <span class="legend-item"><span class="legend-dot" style="background:var(--status-danger)"></span>反对称冲突环</span>
+            </div>
+          </div>
+
+          <div class="lab-stack">
+            <div class="panel">
+              <div class="panel-header">
+                <h2 class="panel-title">偏序验证与格 (Lattice) 判定</h2>
+                <span class="badge" id="poset-lattice-badge">待判定</span>
+              </div>
+              <div class="panel-body">
+                <div id="poset-validation-box" class="callout">正在初始化偏序集…</div>
+                <div class="kv-grid" style="margin-top:0.65rem" id="poset-global-extremals"></div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2 class="panel-title">子集 B 上下界与极值分析</h2>
+                <span class="badge badge-info" id="poset-subset-count">B = ∅</span>
+              </div>
+              <div class="panel-body">
+                <div class="chip-list" id="poset-subset-chips" style="margin-bottom:0.75rem"></div>
+                <div class="kv-grid" id="poset-subset-metrics"></div>
+                <div id="poset-subset-steps" class="callout" style="margin-top:0.7rem"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           MODULE 2: Relation Matrix & Warshall Closure Studio
+           ================================================================= -->
+      <section id="panel-relation" class="module-panel" role="tabpanel" aria-labelledby="tab-relation">
+        <div class="module-toolbar">
+          <div class="toolbar-group">
+            <label class="field-label">
+              集合阶数 n
+              <select class="select" id="rel-size-select" aria-label="选择关系矩阵阶数">
+                <option value="2">2 × 2</option>
+                <option value="3">3 × 3</option>
+                <option value="4" selected>4 × 4</option>
+                <option value="5">5 × 5</option>
+                <option value="6">6 × 6</option>
+                <option value="7">7 × 7</option>
+                <option value="8">8 × 8</option>
+              </select>
+            </label>
+            <label class="field-label">
+              经典预设
+              <select class="select" id="rel-preset-select" aria-label="选择关系预设">
+                <option value="chain_cycle">链式传递演示 (Warshall 经典)</option>
+                <option value="equivalence">等价关系示例</option>
+                <option value="poset">偏序关系示例</option>
+                <option value="non_transitive">反例展示 (缺对称与传递)</option>
+                <option value="identity">恒等关系 I_A</option>
+                <option value="empty">空关系 ∅</option>
+              </select>
+            </label>
+          </div>
+          <div class="toolbar-group">
+            <button type="button" class="btn btn-sm" id="rel-btn-random">随机生成</button>
+            <button type="button" class="btn btn-sm" id="rel-btn-closure-r">自反闭包 r(R)</button>
+            <button type="button" class="btn btn-sm" id="rel-btn-closure-s">对称闭包 s(R)</button>
+            <button type="button" class="btn btn-primary btn-sm" id="rel-btn-closure-t">Warshall 传递闭包 t(R)</button>
+            <button type="button" class="btn btn-danger btn-sm" id="rel-btn-reset-closure" disabled>退出闭包演示</button>
+          </div>
+        </div>
+
+        <div class="lab-grid-balanced">
+          <div class="lab-stack">
+            <div class="panel">
+              <div class="panel-header">
+                <h2 class="panel-title">n × n 关系矩阵 M(R)</h2>
+                <span class="badge badge-accent" id="rel-mode-badge">编辑模式（点击格子切换 0/1）</span>
+              </div>
+              <div class="panel-body">
+                <div class="matrix-scroll" id="rel-matrix-container"></div>
+                <div id="rel-step-player-host" style="margin-top:0.8rem;display:none"></div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2 class="panel-title">五大性质判定（点击不满足项高亮反例）</h2>
+                <div id="rel-special-badges" style="display:flex;gap:0.35rem"></div>
+              </div>
+              <div class="panel-body">
+                <div class="prop-list" id="rel-props-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">有向关系图实时同步画布</h2>
+              <span class="badge" id="rel-graph-summary">0 条有向边</span>
+            </div>
+            <div class="canvas-stage" id="rel-canvas-stage">
+              <canvas id="rel-canvas" aria-label="二元关系有向图画布"></canvas>
+            </div>
+            <div class="canvas-hint">可拖拽顶点调整布局；矩阵与有向图双向实时同步</div>
+            <div class="canvas-legend">
+              <span class="legend-item"><span class="legend-dot" style="background:var(--canvas-edge)"></span>原关系边 R</span>
+              <span class="legend-item"><span class="legend-dot" style="background:var(--status-danger)"></span>性质反例 / 缺失边</span>
+              <span class="legend-item"><span class="legend-dot" style="background:var(--status-success)"></span>当前步新增闭包边</span>
+              <span class="legend-item"><span class="legend-dot" style="background:var(--status-warning)"></span>Warshall 枢轴顶点 k</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           MODULE 3: Propositional Logic & Normal Form Workbench
+           ================================================================= -->
+      <section id="panel-logic" class="module-panel" role="tabpanel" aria-labelledby="tab-logic">
+        <div class="lab-stack">
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">命题公式解析、真值表与主范式推演</h2>
+              <div class="toolbar-group">
+                <label class="field-label">
+                  经典公式
+                  <select class="select" id="logic-preset-select" aria-label="选择命题公式预设">
+                    <option value="(P -> Q) /\ (Q -> R) -> (P -> R)">假言三段论（重言式）</option>
+                    <option value="(P \/ Q) /\ (!P \/ R)">合取析取混合式（可满足）</option>
+                    <option value="P -> (Q \/ R)">三变元蕴含式</option>
+                    <option value="!(P /\ Q) <-> (!P \/ !Q)">德摩根律（重言式）</option>
+                    <option value="(P -> Q) /\ P /\ !Q">矛盾式示例</option>
+                    <option value="(P <-> Q) -> (P \/ !Q)">双条件蕴含式</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div class="formula-input-row">
+                <label for="logic-formula-input" class="sr-only">输入命题公式</label>
+                <input type="text" class="input input-mono" id="logic-formula-input" value="(P -> Q) /\ (Q -> R) -> (P -> R)" placeholder="例如: (P -> Q) /\ !R" spellcheck="false" autocomplete="off">
+                <button type="button" class="btn btn-primary" id="logic-btn-analyze">生成真值表与主范式</button>
+              </div>
+              <div class="symbol-pad" role="group" aria-label="快捷逻辑符号">
+                <button type="button" class="sym-btn" data-insert="!">! (非 ¬)</button>
+                <button type="button" class="sym-btn" data-insert=" /\ ">/\ (合取 ∧)</button>
+                <button type="button" class="sym-btn" data-insert=" \/ ">\/ (析取 ∨)</button>
+                <button type="button" class="sym-btn" data-insert=" -> ">-> (蕴含 →)</button>
+                <button type="button" class="sym-btn" data-insert=" <-> ">&lt;-&gt; (等价 ↔)</button>
+                <button type="button" class="sym-btn" data-insert="(">(</button>
+                <button type="button" class="sym-btn" data-insert=")">)</button>
+                <button type="button" class="sym-btn" data-insert="P">P</button>
+                <button type="button" class="sym-btn" data-insert="Q">Q</button>
+                <button type="button" class="sym-btn" data-insert="R">R</button>
+                <button type="button" class="sym-btn" data-insert="S">S</button>
+              </div>
+              <div id="logic-error-box" class="callout callout-danger" style="display:none;margin-top:0.65rem"></div>
+            </div>
+          </div>
+
+          <div class="lab-grid-balanced">
+            <div class="panel">
+              <div class="panel-header">
+                <h2 class="panel-title">完整真值表（含子公式求值）</h2>
+                <span class="badge" id="logic-type-badge">—</span>
+              </div>
+              <div class="panel-body">
+                <div class="table-scroll" id="logic-truth-table-host"></div>
+              </div>
+            </div>
+
+            <div class="lab-stack">
+              <div class="panel">
+                <div class="panel-header">
+                  <h2 class="panel-title">主析取范式 (PDNF) vs 主合取范式 (PCNF)</h2>
+                  <span class="badge badge-accent" id="logic-vars-badge">变元：—</span>
+                </div>
+                <div class="panel-body">
+                  <div class="nf-grid" id="logic-nf-host"></div>
+                  <div class="nf-rule-compare">
+                    <div class="rule-chip">
+                      <strong style="color:var(--status-success)">极小项 m_i（主析取 PDNF）</strong><br>
+                      取真值为 <strong>1</strong> 的行；编码规则：<span class="mono">1 → 肯定(P)，0 → 否定(¬P)</span>，项内合取、项间析取。
+                    </div>
+                    <div class="rule-chip">
+                      <strong style="color:var(--status-danger)">极大项 M_i（主合取 PCNF）</strong><br>
+                      取真值为 <strong>0</strong> 的行；编码规则：<span class="mono">0 → 肯定(P)，1 → 否定(¬P)</span>，项内析取、项间合取。
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <h2 class="panel-title">双公式逻辑等价校验器 (A ⇔ B)</h2>
+                  <span class="badge" id="logic-eq-badge">待校验</span>
+                </div>
+                <div class="panel-body">
+                  <div class="lab-stack" style="gap:0.55rem">
+                    <div class="formula-input-row">
+                      <input type="text" class="input input-mono" id="logic-eq-a" value="P -> Q" placeholder="公式 A" aria-label="等价校验公式 A" spellcheck="false">
+                      <input type="text" class="input input-mono" id="logic-eq-b" value="!P \/ Q" placeholder="公式 B" aria-label="等价校验公式 B" spellcheck="false">
+                      <button type="button" class="btn btn-primary btn-sm" id="logic-btn-eq">校验等价</button>
+                    </div>
+                    <div id="logic-eq-result" class="callout">输入两个公式，自动检验是否逻辑等价；若不等价则直接给出反例赋值。</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           MODULE 4: Graph Theory Sandbox
+           ================================================================= -->
+      <section id="panel-graph" class="module-panel" role="tabpanel" aria-labelledby="tab-graph">
+        <div class="module-toolbar">
+          <div class="toolbar-group">
+            <div class="segmented" role="group" aria-label="图画布工具">
+              <button type="button" class="btn btn-mode is-active" data-graph-mode="move" id="graph-mode-move">拖拽 / 改权</button>
+              <button type="button" class="btn btn-mode" data-graph-mode="addNode" id="graph-mode-add">加顶点</button>
+              <button type="button" class="btn btn-mode" data-graph-mode="addEdge" id="graph-mode-edge">连边</button>
+              <button type="button" class="btn btn-mode" data-graph-mode="delete" id="graph-mode-delete">删除</button>
+            </div>
+            <span class="toolbar-divider" aria-hidden="true"></span>
+            <div class="segmented" role="group" aria-label="图类型">
+              <button type="button" class="btn btn-mode is-active" id="graph-type-undirected">无向图</button>
+              <button type="button" class="btn btn-mode" id="graph-type-directed">有向图</button>
+            </div>
+            <label class="field-label">
+              默认边权
+              <input type="number" class="input input-mono" id="graph-default-weight" value="3" min="0" max="999" style="width:68px">
+            </label>
+          </div>
+          <div class="toolbar-group">
+            <label class="field-label">
+              经典图例
+              <select class="select" id="graph-preset-select" aria-label="选择图论经典预设">
+                <option value="weighted_mst">加权连通图（Dijkstra / Kruskal）</option>
+                <option value="euler_circuit">欧拉回路（无向全偶度）</option>
+                <option value="euler_path">欧拉通路（一笔画信封图）</option>
+                <option value="bipartite_k33">完全二分图 K3,3</option>
+                <option value="odd_cycle">奇圈非二分图 C5</option>
+                <option value="tree">标准无根树</option>
+                <option value="forest">双分量森林</option>
+                <option value="directed_dijkstra">有向加权图（Dijkstra）</option>
+              </select>
+            </label>
+            <button type="button" class="btn btn-danger btn-sm" id="graph-btn-clear">清空</button>
+          </div>
+        </div>
+
+        <div class="lab-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">图论交互画布</h2>
+              <span class="badge badge-accent" id="graph-summary-badge">|V|=0, |E|=0</span>
+            </div>
+            <div class="canvas-stage" id="graph-canvas-stage">
+              <canvas id="graph-canvas" aria-label="图论算法可视化沙盒画布"></canvas>
+            </div>
+            <div class="canvas-hint" id="graph-canvas-hint">拖拽顶点调整布局；在「拖拽/改权」模式下点击边权标签可修改权重</div>
+            <div class="canvas-legend">
+              <span class="legend-item"><span class="legend-dot" style="background:var(--accent-primary)"></span>算法高亮路径 / MST 采纳边</span>
+              <span class="legend-item"><span class="legend-dot" style="background:var(--status-danger)"></span>奇圈冲突 / 成环拒绝边</span>
+              <span class="legend-item"><span class="legend-dot" style="background:var(--canvas-bipartite-a)"></span>二分集合 U</span>
+              <span class="legend-item"><span class="legend-dot" style="background:var(--canvas-bipartite-b)"></span>二分集合 V</span>
+            </div>
+          </div>
+
+          <div class="lab-stack">
+            <div class="panel">
+              <div class="panel-header">
+                <h2 class="panel-title">握手定理与结构诊断</h2>
+                <span class="badge badge-success" id="graph-handshake-badge">验证通过</span>
+              </div>
+              <div class="panel-body">
+                <div class="kv-grid" id="graph-metrics-grid"></div>
+                <div id="graph-degree-list" class="callout" style="margin-top:0.65rem;font-family:var(--font-mono);font-size:0.8rem"></div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2 class="panel-title">图论判定与算法动画演示</h2>
+                <button type="button" class="btn btn-sm" id="graph-btn-clear-algo">清除高亮</button>
+              </div>
+              <div class="panel-body">
+                <div class="toolbar-group" style="margin-bottom:0.65rem">
+                  <button type="button" class="btn btn-sm" id="graph-algo-euler">欧拉通路 / 回路</button>
+                  <button type="button" class="btn btn-sm" id="graph-algo-bipartite">二分图 2-着色</button>
+                  <button type="button" class="btn btn-sm" id="graph-algo-tree">树与森林判定</button>
+                </div>
+                <div class="toolbar-group" style="margin-bottom:0.75rem">
+                  <label class="field-label">
+                    Dijkstra 起点
+                    <select class="select" id="graph-dijkstra-source" aria-label="选择 Dijkstra 起点"></select>
+                  </label>
+                  <button type="button" class="btn btn-primary btn-sm" id="graph-algo-dijkstra">运行 Dijkstra</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="graph-algo-kruskal">运行 Kruskal MST</button>
+                </div>
+                <div id="graph-algo-result" class="callout">点击上方算法按钮进行判定或启动分步动画。</div>
+                <div id="graph-step-player-host" style="margin-top:0.7rem;display:none"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           MODULE 5: Self-Study Exam (02324) Mock Exam Engine
+           ================================================================= -->
+      <section id="panel-exam" class="module-panel" role="tabpanel" aria-labelledby="tab-exam">
+        <div class="module-toolbar no-print" id="exam-toolbar-bar">
+          <div class="toolbar-group">
+            <label class="field-label">
+              试卷规格
+              <select class="select" id="exam-preset-size" aria-label="选择模考试卷题量">
+                <option value="12">快速测验（12 题 · 20 分钟）</option>
+                <option value="18" selected>标准全真（18 题 · 30 分钟）</option>
+                <option value="24">强化冲刺（24 题 · 45 分钟）</option>
+              </select>
+            </label>
+            <button type="button" class="btn btn-primary btn-sm" id="exam-btn-generate">生成全新随机试卷</button>
+          </div>
+          <div class="toolbar-group">
+            <div class="segmented" role="group" aria-label="考场模式切换">
+              <button type="button" class="btn btn-mode is-active" id="exam-mode-online">在线限时模考</button>
+              <button type="button" class="btn btn-mode" id="exam-mode-print">A4 试卷打印模式</button>
+            </div>
+            <label class="field-label" id="exam-print-ans-wrap" style="display:none">
+              <input type="checkbox" id="exam-print-with-answers" checked> 附带参考答案与解析
+            </label>
+            <button type="button" class="btn btn-primary btn-sm" id="exam-btn-do-print" style="display:none">打印 / 另存为 PDF</button>
+          </div>
+        </div>
+
+        <!-- Online Timed Exam View -->
+        <div id="exam-online-view">
+          <div class="exam-header-bar">
+            <div class="toolbar-group">
+              <span class="badge badge-accent" id="exam-paper-code">卷号：—</span>
+              <span class="badge" id="exam-progress-badge">已答 0 / 18</span>
+            </div>
+            <div class="toolbar-group">
+              <span class="exam-timer" id="exam-timer-display" aria-live="off">30:00</span>
+              <button type="button" class="btn btn-primary btn-sm" id="exam-btn-submit">交卷并自动批改</button>
+              <button type="button" class="btn btn-sm" id="exam-btn-export-md" disabled>导出错题 Markdown</button>
+            </div>
+          </div>
+
+          <div class="panel" id="exam-report-panel" style="display:none;margin-bottom:0.9rem">
+            <div class="panel-header">
+              <h2 class="panel-title">模考成绩诊断报告</h2>
+              <span class="badge badge-accent" id="exam-score-badge">—</span>
+            </div>
+            <div class="panel-body">
+              <div class="kv-grid" id="exam-summary-metrics" style="margin-bottom:0.85rem"></div>
+              <div class="chart-container" id="exam-chapter-chart"></div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-bottom:0.9rem">
+            <div class="panel-header">
+              <h2 class="panel-title">答题卡导航</h2>
+              <span class="badge" id="exam-status-badge">作答中</span>
+            </div>
+            <div class="panel-body">
+              <div class="q-nav-grid" id="exam-q-nav"></div>
+            </div>
+          </div>
+
+          <div id="exam-questions-host"></div>
+        </div>
+
+        <!-- A4 Print Sheet View -->
+        <div id="exam-print-sheet" class="print-sheet" aria-label="A4 打印试卷预览"></div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <div class="footer-inner">
+        <span>DM-Lab Web · 纯前端零依赖离线运行（HTML5 + ES Modules + Canvas）</span>
+        <span>快捷键：<kbd class="mono">Alt+1~5</kbd> 切换实验模块 · 覆盖自考 02324 离散数学核心大纲</span>
+      </div>
+    </footer>
+  </div>
+
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

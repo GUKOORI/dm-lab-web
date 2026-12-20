@@ -1,0 +1,116 @@
+/**
+ * @fileoverview DM-Lab Web Application Entry Point
+ * Coordinates Dark/Light theme switching, 5-module tab routing, Canvas resize sync,
+ * and Alt+1..5 keyboard shortcuts.
+ */
+
+import { initPosetModule } from './ui/poset-ui.js';
+import { initRelationModule } from './ui/relation-ui.js';
+import { initLogicModule } from './ui/logic-ui.js';
+import { initGraphModule } from './ui/graph-ui.js';
+import { initExamModule } from './ui/exam-ui.js';
+
+const THEME_STORAGE_KEY = 'dmlab_web_theme';
+
+function initTheme(onThemeChanged) {
+  const root = document.documentElement;
+  const toggleBtn = document.getElementById('btn-theme-toggle');
+  const iconEl = document.getElementById('theme-icon');
+  const labelEl = document.getElementById('theme-label');
+
+  function applyTheme(theme) {
+    const next = theme === 'light' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors in restricted private/offline contexts
+    }
+    if (next === 'dark') {
+      iconEl.textContent = '☀';
+      labelEl.textContent = '护眼浅色';
+    } else {
+      iconEl.textContent = '☾';
+      labelEl.textContent = '极客深色';
+    }
+    // Wait one animation frame so computed CSS variables settle before Canvas redraw
+    requestAnimationFrame(() => onThemeChanged(next));
+  }
+
+  let saved = 'dark';
+  try {
+    saved = localStorage.getItem(THEME_STORAGE_KEY) || 'dark';
+  } catch {
+    saved = 'dark';
+  }
+  applyTheme(saved);
+
+  toggleBtn.addEventListener('click', () => {
+    const cur = root.getAttribute('data-theme') || 'dark';
+    applyTheme(cur === 'dark' ? 'light' : 'dark');
+  });
+}
+
+function bootstrap() {
+  const controllers = {
+    poset: initPosetModule(),
+    relation: initRelationModule(),
+    logic: initLogicModule(),
+    graph: initGraphModule(),
+    exam: initExamModule(),
+  };
+
+  const tabs = [...document.querySelectorAll('.nav-tab[data-module]')];
+  const panels = new Map(
+    [...document.querySelectorAll('.module-panel')].map((el) => [el.id.replace('panel-', ''), el])
+  );
+
+  function activateModule(moduleKey) {
+    if (!panels.has(moduleKey)) return;
+
+    for (const tab of tabs) {
+      const isTarget = tab.getAttribute('data-module') === moduleKey;
+      tab.setAttribute('aria-selected', String(isTarget));
+    }
+
+    for (const [key, panel] of panels.entries()) {
+      panel.classList.toggle('is-active', key === moduleKey);
+    }
+
+    requestAnimationFrame(() => {
+      controllers[moduleKey]?.onShow?.();
+    });
+  }
+
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      activateModule(tab.getAttribute('data-module'));
+    });
+  }
+
+  // Keyboard shortcuts: Alt+1..5 to switch modules
+  const moduleOrder = ['poset', 'relation', 'logic', 'graph', 'exam'];
+  window.addEventListener('keydown', (evt) => {
+    if (!evt.altKey || evt.ctrlKey || evt.metaKey) return;
+    const idx = Number(evt.key) - 1;
+    if (idx >= 0 && idx < moduleOrder.length) {
+      evt.preventDefault();
+      activateModule(moduleOrder[idx]);
+    }
+  });
+
+  initTheme(() => {
+    for (const ctrl of Object.values(controllers)) {
+      ctrl?.onThemeChange?.();
+    }
+  });
+
+  // Trigger initial Canvas resize on active first tab
+  requestAnimationFrame(() => controllers.poset.onShow());
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootstrap);
+} else {
+  bootstrap();
+}

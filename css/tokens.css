@@ -1,0 +1,201 @@
+/* ==========================================================================
+   DM-Lab Web Design Tokens
+   Default: Geek Academic Dark Theme (Zero external CDN, crisp academic palette)
+   Toggle: Eye-care Warm Paper Light Theme ([data-theme="light"])
+   ========================================================================== */
+
+:root {
+  /* Typography (Offline system + CJK + monospace stack) */
+  --font-sans: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    'Noto Sans SC', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'SFMono-Regular',
+    Consolas, 'Liberation Mono', Menlo, monospace;
+
+  /* Surface & Elevation (Dark Academic Slate) */
+  --bg-app: #0d1117;
+  --bg-surface: #141a22;
+  --bg-surface-alt: #1a222d;
+  --bg-surface-hover: #212b39;
+  --bg-canvas: #0f151d;
+  --bg-input: #0c1016;
+  --bg-code: #111720;
+
+  /* Borders */
+  --border-subtle: #242e3d;
+  --border-default: #2e3b4e;
+  --border-strong: #42536b;
+
+  /* Typography Colors */
+  --text-primary: #e7edf5;
+  --text-secondary: #9aa7b8;
+  --text-muted: #6e7d91;
+  --text-inverse: #071b19;
+
+  /* Semantic Accents (Teal / Sapphire / Emerald / Amber / Crimson) */
+  --accent-primary: #2dd4bf;
+  --accent-primary-hover: #5eead4;
+  --accent-primary-soft: rgba(45, 212, 191, 0.14);
+  --accent-primary-border: rgba(45, 212, 191, 0.38);
+
+  --accent-secondary: #38bdf8;
+  --accent-secondary-soft: rgba(56, 189, 248, 0.14);
+
+  --status-success: #34d399;
+  --status-success-soft: rgba(52, 211, 153, 0.14);
+  --status-success-border: rgba(52, 211, 153, 0.4);
+
+  --status-warning: #f59e0b;
+  --status-warning-soft: rgba(245, 158, 11, 0.15);
+  --status-warning-border: rgba(245, 158, 11, 0.42);
+
+  --status-danger: #f87171;
+  --status-danger-soft: rgba(248, 113, 113, 0.15);
+  --status-danger-border: rgba(248, 113, 113, 0.45);
+
+  --status-info: #60a5fa;
+  --status-info-soft: rgba(96, 165, 250, 0.15);
+
+  /* Canvas-specific Palette */
+  --canvas-dot: #202a38;
+  --canvas-edge: #60748c;
+  --canvas-edge-active: #2dd4bf;
+  --canvas-edge-new: #34d399;
+  --canvas-edge-danger: #f87171;
+  --canvas-edge-warn: #f59e0b;
+  --canvas-node-fill: #1b2432;
+  --canvas-node-stroke: #566b85;
+  --canvas-node-text: #edf3fa;
+  --canvas-node-selected: #0f3d3e;
+  --canvas-node-selected-stroke: #2dd4bf;
+  --canvas-bipartite-a: #0284c7;
+  --canvas-bipartite-b: #d97706;
+  --canvas-weight-bg: #141a22;
+
+  /* Radii & Shadows */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.4);
+
+  /* Transitions */
+  --ease-fast: 140ms cubic-bezier(0.2, 0, 0, 1);
+  --ease-std: 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-theme='light'] {
+  --bg-app: #f4f2ec;
+  --bg-surface: #ffffff;
+  --bg-surface-alt: #f0ede5;
+  --bg-surface-hover: #e7e3d8;
+  --bg-canvas: #faf9f5;
+  --bg-input: #ffffff;
+  --bg-code: #f5f3ed;
+
+  --border-subtle: #e2ded3;
+  --border-default: #cfc9bc;
+  --border-strong: #b0a999;
+
+  --text-primary: #1a202c;
+  --text-secondary: #4a5568;
+  --text-muted: #718096;
+  --text-inverse: #ffffff;
+
+  --accent-primary: #0f766e;
+  --accent-primary-hover: #115e59;
+  --accent-primary-soft: rgba(15, 118, 110, 0.1);
+  --accent-primary-border: rgba(15, 118, 110, 0.35);
+
+  --accent-secondary: #0369a1;
+  --accent-secondary-soft: rgba(3, 105, 161, 0.1);
+
+  --status-success: #15803d;
+  --status-success-soft: rgba(21, 128, 61, 0.1);
+  --status-success-border: rgba(21, 128, 61, 0.36);
+
+  --status-warning: #b45309;
+  --status-warning-soft: rgba(180, 83, 9, 0.11);
+  --status-warning-border: rgba(180, 83, 9, 0.36);
+
+  --status-danger: #dc2626;
+  --status-danger-soft: rgba(220, 38, 38, 0.1);
+  --status-danger-border: rgba(220, 38, 38, 0.38);
+
+  --status-info: #1d4ed8;
+  --status-info-soft: rgba(29, 78, 216, 0.1);
+
+  --canvas-dot: #dedad0;
+  --canvas-edge: #64748b;
+  --canvas-edge-active: #0f766e;
+  --canvas-edge-new: #15803d;
+  --canvas-edge-danger: #dc2626;
+  --canvas-edge-warn: #b45309;
+  --canvas-node-fill: #ffffff;
+  --canvas-node-stroke: #475569;
+  --canvas-node-text: #1a202c;
+  --canvas-node-selected: #ccfbf1;
+  --canvas-node-selected-stroke: #0f766e;
+  --canvas-bipartite-a: #0369a1;
+  --canvas-bipartite-b: #b45309;
+  --canvas-weight-bg: #faf9f5;
+
+  --shadow-sm: 0 1px 2px rgba(26, 32, 44, 0.06);
+  --shadow-md: 0 6px 18px rgba(26, 32, 44, 0.08);
+}
+
+/* Base Reset */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  line-height: 1.55;
+  min-height: 100vh;
+  overflow-x: hidden;
+  transition: background-color var(--ease-std), color var(--ease-std);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+code,
+pre,
+.mono {
+  font-family: var(--font-mono);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
